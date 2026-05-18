@@ -1,0 +1,68 @@
+@media (max-width: 1024px), (min-device-pixel-ratio: 2) and (max-device-width: 1024px) {
+  #sidebar {
+    position: fixed;
+    height: 100dvh;
+    z-index: 20;
+  }
+  #sidebar-toggle { display: block; }
+  #sidebar.closed { transform: translateX(-100%); }
+  #sidebar.open { transform: translateX(0); }
+  #sidebar-overlay.show { display: block; }
+  .message { padding: 14px; font-size: 15px; }
+}
+
+@media (max-width: 768px) {
+  #sidebar { width: 280px; }
+  .message { padding: 12px; gap: 10px; font-size: 15px; }
+  .message .prompt-glyph { width: 16px; font-size: 13px; }
+  #chat-header { padding: 10px 12px; height: 44px; }
+  #input-area { padding: 8px 10px 12px; }
+  #chat-input { font-size: 16px; }
+  #chat-title { font-size: 13px; }
+  #send-btn { font-size: 24px; min-width: 40px; min-height: 40px; }
+  #upload-btn { font-size: 20px; min-width: 36px; min-height: 36px; }
+}
+
+@media (max-width: 380px) {
+  .message { padding: 10px; font-size: 14px; }
+  #input-box { display: flex; padding: 8px 10px; }
+}
+
+/* iPad mini / iOS Safari specific fixes */
+@supports (-webkit-touch-callout: none) {
+  /* iOS only: ensure header and input are visible */
+  #main {
+    min-height: 100dvh;
+    padding-bottom: env(safe-area-inset-bottom, 0);
+  }
+  
+  #chat-header {
+    /* Prevent header from being hidden behind status bar */
+    padding-top: max(12px, env(safe-area-inset-top, 12px));
+  }
+  
+  #input-area {
+    /* Ensure input is above home indicator */
+    padding-bottom: max(12px, env(safe-area-inset-bottom, 12px));
+  }
+  
+  /* Prevent zoom on input focus */
+  #chat-input, #landing-input {
+    font-size: 16px;
+  }
+  
+  /* Disable callout menu on long-press for prompt glyphs */
+  .prompt-glyph {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+  }
+}
+
+/* Landscape iPad: sidebar should be push, not overlay */
+@media (min-width: 769px) and (max-width: 1024px) and (orientation: landscape) {
+  #sidebar {
+    position: relative;
+    transform: none !important;
+  }
+  #sidebar-overlay { display: none !important; }
+}

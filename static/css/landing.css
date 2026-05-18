@@ -1,0 +1,332 @@
+/* Landing workspace picker */
+.landing-workspace-bar {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 24px;
+  position: relative;
+}
+
+#landing-workspace-picker-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: rgba(255,255,255,0.03);
+  color: var(--muted);
+  font-size: 13px;
+  font-family: "SF Mono", Monaco, "Cascadia Code", monospace;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+#landing-workspace-picker-trigger:hover {
+  background: rgba(255,255,255,0.07);
+  border-color: var(--accent);
+}
+#landing-workspace-picker-trigger.open {
+  border-color: var(--accent);
+  background: rgba(255,255,255,0.07);
+}
+#landing-workspace-picker-trigger.active {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: rgba(25,195,125,0.08);
+}
+#landing-workspace-picker-trigger .wp-trigger-label {
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#landing-workspace-picker-trigger .wp-chevron {
+  transition: transform 0.2s;
+  flex-shrink: 0;
+}
+#landing-workspace-picker-trigger.open .wp-chevron {
+  transform: rotate(180deg);
+}
+#landing-workspace-picker-dropdown {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  min-width: 200px;
+  max-width: 280px;
+  max-height: 300px;
+  overflow-y: auto;
+  background: var(--sidebar);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+  z-index: 200;
+  display: none;
+  padding: 4px 0;
+}
+#landing-workspace-picker-dropdown.open {
+  display: block;
+}
+
+#landing-view .landing-input-box #landing-workspace-picker-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: rgba(255,255,255,0.03);
+  color: var(--muted);
+  font-size: 13px;
+  font-family: "SF Mono", Monaco, "Cascadia Code", monospace;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+#landing-view .landing-input-box #landing-workspace-picker-trigger:hover {
+  background: rgba(255,255,255,0.07);
+  border-color: var(--accent);
+}
+#landing-view .landing-input-box #landing-workspace-picker-trigger.open {
+  border-color: var(--accent);
+  background: rgba(255,255,255,0.07);
+}
+#landing-view .landing-input-box #landing-workspace-picker-trigger.active {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: rgba(25,195,125,0.08);
+}
+#landing-view .landing-input-box #landing-workspace-picker-dropdown {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: 200px;
+  max-width: 280px;
+  max-height: 300px;
+  overflow-y: auto;
+  background: var(--sidebar);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+  z-index: 200;
+  display: none;
+  padding: 4px 0;
+}
+#landing-view .landing-input-box #landing-workspace-picker-dropdown.open {
+  display: block;
+}
+
+/* Landing view */
+#landing-view {
+  display: none;
+  position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 5;
+  background: transparent;
+  transition: left 0.3s ease;
+}
+
+/* Desktop: landing-view shifts right when sidebar is open */
+@media (min-width: 1025px) {
+  #sidebar.open ~ #main #landing-view,
+  #sidebar.open ~ #landing-view {
+    left: 260px;
+  }
+}
+#landing-view .landing-title {
+  font-size: 32px;
+  font-weight: 700;
+  margin-bottom: 16px;
+  color: var(--text);
+  text-align: center;
+  padding: 0 20px;
+}
+#landing-header {
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  padding: 0 16px;
+  gap: 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  z-index: 6;
+}
+#landing-sidebar-toggle {
+  display: flex;
+  background: transparent;
+  border: none;
+  color: var(--text);
+  font-size: 20px;
+  cursor: pointer;
+  padding: 4px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+}
+#landing-chat-title {
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--text);
+  white-space: nowrap;
+}
+#landing-view .landing-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  max-width: 768px;
+  padding: 48px 20px 20px;
+  transform: translateY(-50px);
+}
+#landing-view .landing-input-box {
+  display: flex;
+  width: 100%;
+  max-width: 768px; min-width: 300px;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  padding: 8px 0;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  position: relative;
+}
+
+#landing-view .landing-input-box:focus-within {
+  border-bottom-color: var(--accent);
+}
+#landing-view .landing-input-box textarea {
+  flex: 1;
+  background: transparent;
+  border: none;
+  color: var(--text);
+  font-size: 16px;
+  resize: none;
+  outline: none;
+  min-height: 36px;
+  max-height: 200px;
+  font-family: "SF Mono", Monaco, "Cascadia Code", "JetBrains Mono", monospace;
+  line-height: 1.4;
+  padding: 6px 0;
+}
+
+#landing-view .landing-input-box .input-prompt {
+  color: var(--accent);
+  font-size: 16px;
+  font-weight: 600;
+  font-family: "SF Mono", Monaco, "Cascadia Code", "JetBrains Mono", monospace;
+  flex-shrink: 0;
+  align-self: center;
+  padding: 6px 0;
+  line-height: 1.4;
+  user-select: none;
+}
+#landing-view .landing-input-box .landing-send {
+  background: transparent;
+  border: none;
+  color: var(--accent);
+  cursor: pointer;
+  align-items: center;
+  justify-content: center;
+  display: flex;
+  flex-shrink: 0;
+  padding: 6px;
+  font-size: 18px;
+  font-family: "SF Mono", Monaco, "Cascadia Code", "JetBrains Mono", monospace;
+  line-height: 1;
+}
+
+#landing-view .landing-input-box .landing-send:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+#landing-view .landing-input-box .landing-upload {
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  font-size: 20px;
+  cursor: pointer;
+  display: flex;
+  flex-shrink: 0;
+  padding: 4px;
+}
+#landing-upload-input { display: none; }
+#landing-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 8px;
+  width: 100%;
+  max-width: 768px;
+  min-width: 300px;
+}
+#landing-attachments .attachment {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  background: rgba(255,255,255,0.05);
+  padding: 3px 8px;
+  border-radius: 5px;
+  font-size: 11px;
+  color: var(--muted);
+}
+#landing-attachments .attachment .remove {
+  cursor: pointer;
+  color: var(--muted);
+}
+#landing-attachments .attachment .remove:hover {
+  color: #e74c3c;
+}
+/* When landing is active, hide messages and input-wrapper */
+#chat-messages.landing-active { display: none; }
+#input-area.landing-active {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: transparent;
+}
+#input-area.landing-active #input-wrapper { display: none; }
+
+/* Landing loading overlay */
+.landing-loading-overlay {
+  position: absolute;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(0,0,0,0.4);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 10;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+.landing-loading-overlay.active {
+  opacity: 1;
+  pointer-events: auto;
+}
+.landing-loading-overlay .spinner {
+  width: 40px;
+  height: 40px;
+  border: 3px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: landing-spin 0.8s linear infinite;
+  margin-bottom: 16px;
+}
+.landing-loading-overlay .loading-text {
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 500;
+}
+@keyframes landing-spin {
+  to { transform: rotate(360deg); }
+}

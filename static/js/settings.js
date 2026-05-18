@@ -1,0 +1,371 @@
+// ============================================================================
+// SETTINGS — 設定管理（モデル・テーマ・通知・PWA）
+// ============================================================================
+import { api } from 'api';
+import { state } from 'store';
+import { fetchAvailableModels, fetchCurrentModel, setModel } from 'model-picker';
+
+const LS_PREFIX = 'hermes_settings_';
+
+// Default settings
+const DEFAULTS = {
+  notifyOnComplete: true,
+  notifyOnError: true,
+  notifySound: false,
+  theme: 'grid',
+};
+
+function _load(key) {
+  try {
+    const v = localStorage.getItem(LS_PREFIX + key);
+    if (v === null) return DEFAULTS[key];
+    if (v === 'true') return true;
+    if (v === 'false') return false;
+    return v;
+  } catch (e) {
+    return DEFAULTS[key];
+  }
+}
+
+function _save(key, val) {
+  try {
+    localStorage.setItem(LS_PREFIX + key, String(val));
+  } catch (e) {}
+}
+
+export const settings = {
+  get notifyOnComplete() { return _load('notifyOnComplete'); },
+  set notifyOnComplete(v) { _save('notifyOnComplete', v); },
+  get notifyOnError() { return _load('notifyOnError'); },
+  set notifyOnError(v) { _save('notifyOnError', v); },
+  get notifySound() { return _load('notifySound'); },
+  set notifySound(v) { _save('notifySound', v); },
+  get theme() { return _load('theme'); },
+  set theme(v) { _save('theme', v); },
+};
+
+// ============================================================================
+// NOTIFICATION
+// ============================================================================
+let _notifyPerm = 'default';
+
+export async function initNotification() {
+  if (!('Notification' in window)) return;
+  _notifyPerm = Notification.permission;
+  if (_notifyPerm === 'default') {
+    // Don't request immediately — let user toggle in settings
+  }
+}
+
+export async function requestNotificationPermission() {
+  if (!('Notification' in window)) return 'denied';
+  _notifyPerm = await Notification.requestPermission();
+  return _notifyPerm;
+}
+
+export function notify(title, body, tag) {
+  if (!('Notification' in window)) return;
+  if (Notification.permission !== 'granted') return;
+  if (!document.hidden && tag === 'stream-complete') return; // Focused: skip completion notif
+  new Notification(title, {
+    body: body.substring(0, 120),
+    tag: tag || 'hermes',
+    icon: '/static/favicon.ico',
+    renotify: true,
+    requireInteraction: tag === 'stream-error',
+  });
+  if (settings.notifySound && tag === 'stream-complete') {
+    playNotifySound();
+  }
+}
+
+let _audioCtx = null;
+export function playNotifySound() {
+  try {
+    if (!_audioCtx) _audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = _audioCtx.createOscillator();
+    const gain = _audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(_audioCtx.destination);
+    osc.frequency.value = 880;
+    gain.gain.setValueAtTime(0.1, _audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, _audioCtx.currentTime + 0.3);
+    osc.start(_audioCtx.currentTime);
+    osc.stop(_audioCtx.currentTime + 0.3);
+  } catch (e) {}
+}
+
+// Stream completion notification
+export function notifyStreamComplete(sessionId, title, preview) {
+  if (!settings.notifyOnComplete) return;
+  const t = title || 'Hermes';
+  const b = preview || 'Response complete';
+  notify(t, b, 'stream-complete');
+}
+
+export function notifyStreamError(sessionId, err) {
+  if (!settings.notifyOnError) return;
+  notify('Hermes Error', err || 'An error occurred', 'stream-error');
+}
+
+// ============================================================================
+// SETTINGS MODAL UI
+// ============================================================================
+let _modal = null;
+let _modelsCache = null;
+let _currentModelCache = null;
+
+export async function openSettingsModal() {
+  _modal = document.getElementById('settings-modal');
+  if (!_modal) return;
+
+  // Lazy-load models for the picker
+  if (!_modelsCache) {
+    const [cfg, avail] = await Promise.all([fetchCurrentModel(), fetchAvailableModels()]);
+    _currentModelCache = cfg.model || '';
+    _modelsCache = avail?.models || [];
+  }
+
+  _renderSettingsContent();
+  _modal.style.display = 'flex';
+  document.body.style.overflow = 'hidden';
+}
+
+export function closeSettingsModal() {
+  if (_modal) {
+    _modal.style.display = 'none';
+    document.body.style.overflow = '';
+  }
+}
+
+function _renderSettingsContent() {
+  const content = document.getElementById('settings-modal-content');
+  if (!content) return;
+
+  const notifyPerm = ('Notification' in window) ? Notification.permission : 'unsupported';
+  const notifyPermText = {
+    granted: 'Granted',
+    denied: 'Denied',
+    default: 'Not requested',
+    unsupported: 'Not supported',
+  }[notifyPerm] || notifyPerm;
+
+  content.innerHTML = `
+    <div class="settings-section">
+      <h3 class="settings-section-title">Model</h3>
+      <div id="settings-model-list">${_buildModelOptionsHtml()}</div>
+    </div>
+
+    <div class="settings-section">
+      <h3 class="settings-section-title">Theme</h3>
+      <div class="settings-theme-grid">
+        ${_buildThemeOptionsHtml()}
+      </div>
+    </div>
+
+    <div class="settings-section">
+      <h3 class="settings-section-title">Notifications</h3>
+      <div class="settings-row">
+        <label class="settings-label">
+          <span>On response complete</span>
+          <span class="settings-desc">Notify when streaming finishes</span>
+        </label>
+        <label class="settings-toggle">
+          <input type="checkbox" id="setting-notify-complete" ${settings.notifyOnComplete ? 'checked' : ''}>
+          <span class="settings-toggle-slider"></span>
+        </label>
+      </div>
+      <div class="settings-row">
+        <label class="settings-label">
+          <span>On error</span>
+          <span class="settings-desc">Notify when an error occurs</span>
+        </label>
+        <label class="settings-toggle">
+          <input type="checkbox" id="setting-notify-error" ${settings.notifyOnError ? 'checked' : ''}>
+          <span class="settings-toggle-slider"></span>
+        </label>
+      </div>
+      <div class="settings-row">
+        <label class="settings-label">
+          <span>Sound</span>
+          <span class="settings-desc">Play sound with notification</span>
+        </label>
+        <label class="settings-toggle">
+          <input type="checkbox" id="setting-notify-sound" ${settings.notifySound ? 'checked' : ''}>
+          <span class="settings-toggle-slider"></span>
+        </label>
+      </div>
+      <div class="settings-row">
+        <label class="settings-label">
+          <span>Browser permission</span>
+          <span class="settings-desc">${notifyPermText}</span>
+        </label>
+        <button class="settings-btn-small" id="settings-request-notify"
+          ${notifyPerm === 'granted' || notifyPerm === 'unsupported' ? 'disabled' : ''}>
+          ${notifyPerm === 'granted' ? 'Granted' : 'Request'}
+        </button>
+      </div>
+    </div>
+
+    <div class="settings-section">
+      <h3 class="settings-section-title">About</h3>
+      <div class="settings-about">
+        <span>Hermes Chat</span>
+        <span class="settings-about-version">v1.0</span>
+      </div>
+    </div>
+  `;
+
+  _wireSettingsEvents();
+}
+
+function _buildModelOptionsHtml() {
+  if (!_modelsCache || !_modelsCache.length) {
+    return '<div class="settings-model-loading">Loading models...</div>';
+  }
+  const groups = {};
+  for (const m of _modelsCache) {
+    const id = m.id || m;
+    const p = id.includes('/') ? (id.split('/')[0] || 'default') : 'default';
+    if (!groups[p]) groups[p] = [];
+    groups[p].push(m);
+  }
+
+  function shortLabel(model) {
+    return (model.id || model)
+      .split('/').pop()
+      .replace(/^claude[-_]/, '')
+      .replace(/^anthropic[-_]/, '')
+      .replace(/[-_]/g, ' ')
+      .replace(/\b(\d+)\s+(\d+)\b/g, '$1.$2')
+      .trim();
+  }
+
+  const providerNames = {
+    openrouter: 'OpenRouter', anthropic: 'Anthropic', openai: 'OpenAI',
+    'openai-codex': 'Codex', 'kimi-coding': 'Kimi', kimi: 'Kimi',
+    deepseek: 'DeepSeek', google: 'Google', gemini: 'Gemini',
+    xai: 'xAI', grok: 'xAI', lmstudio: 'LM Studio', ollama: 'Ollama',
+    nous: 'Nous', xiaomi: 'MiMo', huggingface: 'HF', bedrock: 'Bedrock', azure: 'Azure',
+  };
+
+  let html = '';
+  for (const p of Object.keys(groups).sort()) {
+    html += `<div class="settings-model-group">${providerNames[p] || p}</div>`;
+    for (const m of groups[p]) {
+      const id = m.id || m;
+      const isSel = id === _currentModelCache;
+      html += `<div class="settings-model-option${isSel ? ' selected' : ''}" data-value="${id}">
+        <span class="settings-model-name">${shortLabel(m)}</span>
+        <span class="settings-model-id">${id}</span>
+      </div>`;
+    }
+  }
+  return html;
+}
+
+function _buildThemeOptionsHtml() {
+  const themes = [
+    { key: 'none', label: 'None' },
+    { key: 'grid', label: 'Grid' },
+    { key: 'grid-dense', label: 'Dense' },
+    { key: 'dot', label: 'Dot' },
+    { key: 'dot-glow', label: 'Glow' },
+    { key: 'scanline', label: 'CRT' },
+    { key: 'hex', label: 'Hex' },
+  ];
+  const current = settings.theme || 'grid';
+  return themes.map(t => `
+    <div class="settings-theme-option${t.key === current ? ' selected' : ''}" data-theme="${t.key}">
+      <div class="settings-theme-preview theme-preview-${t.key}"></div>
+      <span class="settings-theme-label">${t.label}</span>
+    </div>
+  `).join('');
+}
+
+function _wireSettingsEvents() {
+  // Model selection
+  const modelList = document.getElementById('settings-model-list');
+  if (modelList) {
+    modelList.addEventListener('click', async (e) => {
+      const opt = e.target.closest('.settings-model-option');
+      if (!opt) return;
+      const modelId = opt.dataset.value;
+      if (!modelId || modelId === _currentModelCache) return;
+
+      modelList.querySelectorAll('.settings-model-option').forEach(o => o.classList.remove('selected'));
+      opt.classList.add('selected');
+
+      const ok = await setModel(modelId);
+      if (ok) {
+        _currentModelCache = modelId;
+        // Update header model picker label too
+        const headerLabel = document.querySelector('#model-picker-trigger .mp-trigger-label');
+        if (headerLabel) {
+          headerLabel.textContent = modelId.split('/').pop()
+            .replace(/^claude[-_]/, '').replace(/^anthropic[-_]/, '')
+            .replace(/[-_]/g, ' ').replace(/\b(\d+)\s+(\d+)\b/g, '$1.$2').trim();
+        }
+      }
+    });
+  }
+
+  // Theme selection
+  document.querySelectorAll('.settings-theme-option').forEach(el => {
+    el.addEventListener('click', () => {
+      const theme = el.dataset.theme;
+      settings.theme = theme;
+      _applyTheme(theme);
+      document.querySelectorAll('.settings-theme-option').forEach(o => o.classList.remove('selected'));
+      el.classList.add('selected');
+      // Update header theme picker dropdown too
+      document.querySelectorAll('#theme-picker-dropdown .theme-option, #landing-theme-picker-dropdown .theme-option')
+        .forEach(o => o.classList.toggle('active', o.dataset.theme === theme));
+    });
+  });
+
+  // Notification toggles
+  const notifyComplete = document.getElementById('setting-notify-complete');
+  if (notifyComplete) {
+    notifyComplete.addEventListener('change', () => { settings.notifyOnComplete = notifyComplete.checked; });
+  }
+  const notifyError = document.getElementById('setting-notify-error');
+  if (notifyError) {
+    notifyError.addEventListener('change', () => { settings.notifyOnError = notifyError.checked; });
+  }
+  const notifySound = document.getElementById('setting-notify-sound');
+  if (notifySound) {
+    notifySound.addEventListener('change', () => { settings.notifySound = notifySound.checked; });
+  }
+
+  // Request notification permission
+  const reqBtn = document.getElementById('settings-request-notify');
+  if (reqBtn) {
+    reqBtn.addEventListener('click', async () => {
+      const perm = await requestNotificationPermission();
+      reqBtn.textContent = perm === 'granted' ? 'Granted' : perm === 'denied' ? 'Denied' : 'Request';
+      reqBtn.disabled = perm === 'granted' || perm === 'denied';
+      const desc = reqBtn.closest('.settings-row').querySelector('.settings-desc');
+      if (desc) desc.textContent = perm === 'granted' ? 'Granted' : perm === 'denied' ? 'Denied' : 'Not requested';
+    });
+  }
+}
+
+function _applyTheme(theme) {
+  const body = document.body;
+  body.classList.remove('theme-none', 'theme-grid', 'theme-grid-dense', 'theme-dot', 'theme-dot-glow', 'theme-scanline', 'theme-hex');
+  body.classList.add('theme-' + theme);
+}
+
+// ============================================================================
+// PWA — Service Worker registration
+// ============================================================================
+export async function registerServiceWorker() {
+  if (!('serviceWorker' in navigator)) return;
+  try {
+    const reg = await navigator.serviceWorker.register('/static/sw.js');
+    console.log('[PWA] SW registered:', reg.scope);
+  } catch (e) {
+    console.log('[PWA] SW registration failed:', e);
+  }
+}

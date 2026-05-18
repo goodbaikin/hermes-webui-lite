@@ -1,0 +1,213 @@
+/* ============================================================================
+   UI COMPONENTS — Tool cards, thinking bubbles, stream areas
+   ============================================================================ */
+
+/* Tool execution cards */
+.tools-area {
+  margin-bottom: 8px;
+}
+
+.tool-card {
+  background: rgba(246, 196, 83, 0.08);
+  border: 1px solid rgba(246, 196, 83, 0.25);
+  border-radius: 6px;
+  padding: 8px 10px;
+  margin-bottom: 4px;
+  font-size: 12px;
+  transition: border-color 0.3s, background 0.3s;
+}
+
+.tool-card.running {
+  border-color: rgba(246, 196, 83, 0.5);
+  background: rgba(246, 196, 83, 0.1);
+}
+
+.tool-card.completed {
+  border-color: rgba(125, 211, 165, 0.4);
+  background: rgba(125, 211, 165, 0.06);
+}
+
+.tool-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 3px;
+}
+
+.tool-icon {
+  font-size: 13px;
+  flex-shrink: 0;
+}
+
+.tool-name {
+  font-weight: 600;
+  color: var(--tool-title);
+  flex: 1;
+}
+
+.tool-status {
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: rgba(246, 196, 83, 0.2);
+  color: var(--tool-title);
+}
+
+.tool-card.completed .tool-status {
+  background: rgba(125, 211, 165, 0.2);
+  color: var(--tool-success);
+}
+
+.tool-preview {
+  color: var(--muted);
+  font-size: 11px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: "SF Mono", Monaco, monospace;
+  margin-top: 3px;
+  padding-left: 19px;
+}
+
+.tool-spinner {
+  width: 12px;
+  height: 12px;
+  border: 2px solid rgba(246, 196, 83, 0.3);
+  border-top-color: var(--tool-title);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+  margin-top: 6px;
+  margin-left: 19px;
+}
+
+.tool-card.completed .tool-spinner {
+  display: none;
+}
+
+.tool-result {
+  margin-top: 6px;
+  margin-left: 19px;
+}
+
+.tool-result summary {
+  color: var(--tool-title);
+  cursor: pointer;
+  font-size: 11px;
+  user-select: none;
+}
+
+.tool-result pre {
+  background: rgba(0,0,0,0.2);
+  padding: 8px;
+  border-radius: 5px;
+  margin-top: 5px;
+  font-size: 11px;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  border: 1px solid var(--border);
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* Thinking bubble */
+.thinking-bubble {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  background: rgba(84, 54, 218, 0.15);
+  border: 1px solid rgba(84, 54, 218, 0.3);
+  border-radius: 10px;
+  font-size: 11px;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+
+.thinking-label {
+  font-weight: 500;
+  color: #a78bfa;
+}
+
+.thinking-dot {
+  width: 4px;
+  height: 4px;
+  background: #a78bfa;
+  border-radius: 50%;
+  animation: typing 1.4s infinite both;
+}
+
+.thinking-dot:nth-child(2) { animation-delay: 0s; }
+.thinking-dot:nth-child(3) { animation-delay: 0.2s; }
+.thinking-dot:nth-child(4) { animation-delay: 0.4s; }
+
+/* Stream area -- chronological block container */
+.stream-area {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+}
+
+/* Empty children should not take up space */
+.stream-area > *:empty {
+  display: none;
+  min-height: 0;
+  height: 0;
+  margin: 0;
+  padding: 0;
+}
+
+/* Text blocks with no visible content */
+.text-block:empty,
+.text-block .text-visible:empty {
+  display: none;
+  min-height: 0;
+  height: 0;
+}
+
+.stream-area .thinking-bubble {
+  margin-bottom: 0;
+  align-self: flex-start;
+}
+
+.stream-area .tool-card {
+  margin-bottom: 0;
+}
+
+/* Tool HUD — 並列実行カウンタ */
+.tool-hud {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+  color: var(--muted);
+  font-family: "SF Mono", Monaco, "Cascadia Code", monospace;
+  padding: 1px 6px;
+  margin-bottom: 3px;
+  align-self: flex-start;
+}
+
+.tool-hud .hud-badge {
+  background: rgba(246, 196, 83, 0.15);
+  color: var(--tool-title);
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-weight: 600;
+  min-width: 16px;
+  text-align: center;
+}
+
+.tool-hud .hud-label {
+  color: var(--muted);
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+/* Text area inside assistant content */
+.text-area {
+  white-space: pre-wrap;
+  word-break: break-word;
+}

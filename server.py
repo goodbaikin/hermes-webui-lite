@@ -56,9 +56,9 @@ _BUFFER_DIR.mkdir(parents=True, exist_ok=True)
 _STREAM_STATE_TTL = 600  # 10 minutes
 _MAX_STREAM_ITEMS = 2000  # Max items per session to prevent memory bloat
 _MAX_PARTIAL_RESPONSE_LEN = 100000  # Max chars for partial_response (100KB)
-_MAX_SSE_BUFFER_SIZE = 500  # Max events per session
+_MAX_SSE_BUFFER_SIZE = 100  # In-memory cache: only recent events for fast path
 
-# In-memory cache (fast path) — persisted to disk periodically
+# In-memory cache (fast path) — file is the source of truth for replay
 _streaming_states = {}
 _sse_event_buffers = {}
 
@@ -74,22 +74,7 @@ def _state_path(session_id):
 
 
 def _append_sse_event(session_id, event_name, event_data):
-    """Append SSE event to the append-only events file (JSON Lines format)."""
-    path = _events_path(session_id)
-    event = json.dumps({
-        "name": event_name,
-        "data": event_data,
-        "timestamp": time.time(),
-    }, ensure_ascii=False)
-    # Append to file with advisory lock (works on Linux/Unix)
-    import fcntl
-    with open(path, "a", encoding="utf-8") as f:
-        fcntl.flock(f.fileno(), fcntl.LOCK_EX)
-        try:
-            f.write(event + "\n")
-        finally:
-            fcntl.flock(f.fileno(), fcntl.LOCK_UN)
-    # Also update in-memory cache
+    """Update in-memory SSE event cache (file persist is handled by stream_manager)."""
     if session_id not in _sse_event_buffers:
         _sse_event_buffers[session_id] = []
     buf = _sse_event_buffers[session_id]
@@ -1043,6 +1028,16 @@ async def _terminal_websocket_remote(request, ws, key, session_id, node_id, init
 
     # Send initial banner
     await ws.send_str(f'\x1b[90m[Connected to {node_id} via API Server]\x1b[0m\r\n')
+
+    # If initial_cwd provided, send it as first message
+    if initial_cwd:
+        try:
+            await api_ws.send_str(json.dumps({
+                "type": "input",
+                "data": base64.b64encode(f"cd {initial_cwd}\n".encode('utf-8')).decode('ascii'),
+            }))
+        except Exception as e:
+            logger.debug(f"[terminal] failed to send initial cwd: {e}")
 
     async def browser_to_api():
         """Forward browser WebSocket messages to API Server."""

@@ -1,0 +1,255 @@
+/* Terminal panel — right side split layout */
+
+body {
+  display: flex;
+  flex-direction: row;
+  overflow: hidden;
+}
+
+#sidebar {
+  flex-shrink: 0;
+}
+
+#main {
+  flex: 1;
+  min-width: 0;
+}
+
+#terminal-panel {
+  display: none;
+  flex-direction: column;
+  width: 600px;
+  min-width: 300px;
+  max-width: 80vw;
+  border-left: 1px solid var(--border, #333);
+  background: #1a1a1a;
+  position: relative;
+  flex-shrink: 0;
+  height: calc(100dvh - 32px);
+  min-height: 300px;
+}
+
+#terminal-resize-handle {
+  width: 6px;
+  background: transparent;
+  cursor: ew-resize;
+  position: absolute;
+  left: -3px;
+  top: 0;
+  bottom: 0;
+  z-index: 10;
+}
+
+#terminal-resize-handle:hover {
+  background: var(--accent, #0dbc79);
+  opacity: 0.3;
+}
+
+#terminal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0;
+  background: #252525;
+  border-bottom: 1px solid #333;
+  flex-shrink: 0;
+  min-height: 32px;
+}
+
+#terminal-tabs {
+  display: flex;
+  flex: 1;
+  overflow-x: auto;
+  gap: 2px;
+  padding: 4px 4px 0 4px;
+}
+
+.terminal-tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  background: #1a1a1a;
+  border-radius: 4px 4px 0 0;
+  cursor: pointer;
+  font-size: 12px;
+  font-family: "SF Mono", Monaco, "Cascadia Code", "JetBrains Mono", monospace;
+  color: #888;
+  border: 1px solid #333;
+  border-bottom: none;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.terminal-tab:hover {
+  background: #2a2a2a;
+  color: #ccc;
+}
+
+.terminal-tab.active {
+  background: #1a1a1a;
+  color: #d4d4d4;
+  border-bottom: 1px solid #1a1a1a;
+  margin-bottom: -1px;
+}
+
+.terminal-tab .tab-name {
+  max-width: 80px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.terminal-tab .tab-close {
+  background: transparent;
+  border: none;
+  color: #666;
+  font-size: 14px;
+  cursor: pointer;
+  padding: 0 2px;
+  line-height: 1;
+  display: none;
+}
+
+.terminal-tab:hover .tab-close,
+.terminal-tab.active .tab-close {
+  display: inline-block;
+}
+
+.terminal-tab .tab-close:hover {
+  color: #e74c3c;
+}
+
+#terminal-header-title {
+  font-size: 11px;
+  font-family: "SF Mono", Monaco, "Cascadia Code", "JetBrains Mono", monospace;
+  color: #888;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  padding: 0 10px;
+}
+
+#terminal-header-actions {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  flex-shrink: 0;
+}
+
+.terminal-header-btn {
+  background: transparent;
+  border: none;
+  color: #888;
+  font-size: 14px;
+  cursor: pointer;
+  padding: 2px 6px;
+  line-height: 1;
+  border-radius: 3px;
+}
+
+.terminal-header-btn:hover {
+  color: #ccc;
+  background: #333;
+}
+
+#terminal-container {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Each tab container fills the terminal-container */
+#terminal-container > div {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* xterm.js fills its container */
+#terminal-container .xterm {
+  height: 100%;
+  width: 100%;
+}
+
+/* xterm.js row elements */
+#terminal-container .xterm-row {
+  white-space: nowrap !important;
+  display: block;
+}
+
+/* xterm.js viewport background only */
+#terminal-container .xterm-viewport {
+  background: #1a1a1a;
+}
+
+#terminal-container .xterm-viewport::-webkit-scrollbar {
+  width: 8px;
+}
+
+#terminal-container .xterm-viewport::-webkit-scrollbar-track {
+  background: #1a1a1a;
+}
+
+#terminal-container .xterm-viewport::-webkit-scrollbar-thumb {
+  background: #555;
+  border-radius: 4px;
+}
+
+#terminal-container .xterm-viewport::-webkit-scrollbar-thumb:hover {
+  background: #777;
+}
+
+/* Terminal toggle button in header */
+#terminal-toggle-btn {
+  background: transparent;
+  border: none;
+  color: var(--muted, #888);
+  cursor: pointer;
+  padding: 6px;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#terminal-toggle-btn:hover {
+  color: var(--text, #d4d4d4);
+  background: var(--hover-bg, #2a2a2a);
+}
+
+#terminal-toggle-btn.active {
+  color: var(--accent, #0dbc79);
+}
+
+/* Mobile: terminal as bottom sheet instead of side panel */
+@media (max-width: 768px) {
+  body {
+    flex-direction: column;
+  }
+
+  #terminal-panel {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    width: 100%;
+    max-width: none;
+    height: 50vh;
+    max-height: 70vh;
+    border-left: none;
+    border-top: 1px solid var(--border, #333);
+    z-index: 50;
+  }
+
+  #terminal-resize-handle {
+    width: 100%;
+    height: 6px;
+    left: 0;
+    top: -3px;
+    cursor: ns-resize;
+  }
+}

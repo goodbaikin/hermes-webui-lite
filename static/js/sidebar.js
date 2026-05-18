@@ -1,0 +1,281 @@
+// ============================================================================
+// SIDEBAR & SESSIONS
+// ============================================================================
+import { $, escapeHtml } from 'utils';
+import { state } from 'store';
+import { api } from 'api';
+
+const LS_KEY_PINNED = 'hermes_pinned_sessions';
+const LS_KEY_PROFILE_FILTER = 'hermes_profile_filter';
+
+let _activeProfileFilter = null;
+
+try {
+  _activeProfileFilter = localStorage.getItem(LS_KEY_PROFILE_FILTER);
+  if (_activeProfileFilter === 'null' || _activeProfileFilter === '') _activeProfileFilter = null;
+} catch (e) {}
+
+function _getPinnedSessions() {
+  try {
+    const raw = localStorage.getItem(LS_KEY_PINNED);
+    if (raw) return JSON.parse(raw);
+  } catch (e) {}
+  return [];
+}
+
+function _savePinnedSessions(pinned) {
+  try {
+    localStorage.setItem(LS_KEY_PINNED, JSON.stringify(pinned));
+  } catch (e) {}
+}
+
+function _isPinned(sid) {
+  return _getPinnedSessions().indexOf(sid) !== -1;
+}
+
+function _togglePin(sid) {
+  const pinned = _getPinnedSessions();
+  const idx = pinned.indexOf(sid);
+  if (idx !== -1) {
+    pinned.splice(idx, 1);
+  } else {
+    pinned.unshift(sid);
+  }
+  _savePinnedSessions(pinned);
+  return idx === -1;
+}
+
+function _setProfileFilter(profile) {
+  _activeProfileFilter = profile || null;
+  try {
+    if (_activeProfileFilter) {
+      localStorage.setItem(LS_KEY_PROFILE_FILTER, _activeProfileFilter);
+    } else {
+      localStorage.removeItem(LS_KEY_PROFILE_FILTER);
+    }
+  } catch (e) {}
+  _updateFilterBtnState();
+}
+
+export function initProfileFilter() {
+  _updateFilterBtnState();
+}
+
+function _updateFilterBtnState() {
+  const btn = $('profile-filter-btn');
+  if (btn) btn.classList.toggle('active', !!_activeProfileFilter);
+}
+
+function _getUniqueProfiles() {
+  const sessions = state.sessions || [];
+  const profiles = new Set();
+  sessions.forEach(s => {
+    const p = s.profile || 'default';
+    profiles.add(p);
+  });
+  return Array.from(profiles).sort();
+}
+
+export function toggleProfileFilterDropdown() {
+  const dd = $('profile-filter-dropdown');
+  if (!dd) return;
+  const isOpen = dd.style.display !== 'none';
+  if (isOpen) {
+    dd.style.display = 'none';
+    return;
+  }
+
+  const profiles = _getUniqueProfiles();
+  const items = profiles.map(p => {
+    const isActive = _activeProfileFilter === p;
+    const label = p === 'default' ? 'default' : escapeHtml(p);
+    return '<div class="pf-item ' + (isActive ? 'active' : '') + '" data-profile="' + escapeHtml(p) + '">' +
+      '<span class="pf-check">✓</span>' +
+      '<span>' + label + '</span>' +
+    '</div>';
+  });
+
+  // Add "All profiles" option
+  const allActive = !_activeProfileFilter;
+  items.unshift(
+    '<div class="pf-item ' + (allActive ? 'active' : '') + '" data-profile="">' +
+      '<span class="pf-check">✓</span>' +
+      '<span>All profiles</span>' +
+    '</div>'
+  );
+
+  dd.innerHTML = items.join('');
+  dd.style.display = 'block';
+
+  dd.querySelectorAll('.pf-item').forEach(item => {
+    item.addEventListener('click', function() {
+      const profile = this.dataset.profile || '';
+      _setProfileFilter(profile || null);
+      dd.style.display = 'none';
+      renderSessions($('sidebar-search').value);
+    });
+  });
+}
+
+export function closeProfileFilterDropdown() {
+  const dd = $('profile-filter-dropdown');
+  if (dd) dd.style.display = 'none';
+}
+
+export function getSidebarState() {
+  try {
+    const saved = localStorage.getItem('sidebarOpen');
+    if (saved !== null) return saved === 'true';
+  } catch (e) {}
+  return window.innerWidth > 1024;
+}
+
+export function toggleSidebar() {
+  state.dispatch({ type: 'SET_SIDEBAR', payload: !state.sidebarOpen });
+}
+
+export function closeSidebar() {
+  state.dispatch({ type: 'SET_SIDEBAR', payload: false });
+}
+
+export async function loadSessions() {
+  try {
+    const data = await api('GET', '/sessions');
+    state.dispatch({ type: 'SET_SESSIONS', payload: data.items || [] });
+  } catch (e) {
+    console.error('Failed to load sessions:', e);
+    state.dispatch({ type: 'SET_SESSIONS', payload: [] });
+  }
+}
+
+export async function renderSessions(filterText) {
+  const el = $('session-list');
+  if (!el) return;
+  let sessionsToRender = state.sessions || [];
+
+  // Text filter
+  if (filterText) {
+    const lower = filterText.toLowerCase();
+    sessionsToRender = sessionsToRender.filter(s =>
+      (s.title || 'New chat').toLowerCase().includes(lower)
+    );
+  }
+
+  // Profile filter
+  if (_activeProfileFilter) {
+    sessionsToRender = sessionsToRender.filter(s =>
+      (s.profile || 'default') === _activeProfileFilter
+    );
+  }
+
+  if (!sessionsToRender.length) {
+    el.innerHTML = '<div class="empty-state">No chats</div>';
+    return;
+  }
+
+  // Use store.streamingSessions as the primary source of truth for streaming state
+  // Fall back to server-side /streaming-sessions only if store is empty (e.g. on first load)
+  let streamingSessions = Array.from(state.streamingSessions);
+  if (streamingSessions.length === 0) {
+    try {
+      const data = await api('GET', '/streaming-sessions');
+      streamingSessions = data.streaming_sessions || [];
+    } catch (e) {}
+  }
+
+  const pinned = _getPinnedSessions();
+  const pinnedSet = new Set(pinned);
+  sessionsToRender = sessionsToRender.slice().sort((a, b) => {
+    const aPinned = pinnedSet.has(a.id) ? pinned.indexOf(a.id) : -1;
+    const bPinned = pinnedSet.has(b.id) ? pinned.indexOf(b.id) : -1;
+    if (aPinned !== -1 && bPinned !== -1) return aPinned - bPinned;
+    if (aPinned !== -1) return -1;
+    if (bPinned !== -1) return 1;
+    return 0;
+  });
+
+  try {
+    el.innerHTML = sessionsToRender.map(s => {
+      const sid = s.id || '';
+      const isStreamingHere = streamingSessions.indexOf(sid) !== -1;
+      const activeClass = sid === state.activeSessionId ? 'active' : '';
+      const pinnedClass = _isPinned(sid) ? 'pinned' : '';
+      const title = escapeHtml(s.title || 'New chat');
+      return '<div class="session-item ' + activeClass + ' ' + pinnedClass + '" data-sid="' + sid + '">' +
+        '<div class="session-item-left">' +
+          '<span class="session-pin" data-sid="' + sid + '" title="Pin/Unpin">' + (_isPinned(sid) ? '&#9733;' : '&#9734;') + '</span>' +
+          '<span class="session-title">' + title + '</span>' +
+        '</div>' +
+        '<div class="session-item-right">' +
+          (isStreamingHere ? '<span class="session-streaming" title="Streaming...">...</span>' : '') +
+          '<span class="session-delete" data-sid="' + sid + '">[x]</span>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+
+    el.querySelectorAll('.session-item').forEach(item => {
+      item.addEventListener('click', function(e) {
+        if (e.target.closest('.session-delete') || e.target.closest('.session-pin')) return;
+        selectSession(this.dataset.sid);
+      });
+    });
+    el.querySelectorAll('.session-delete').forEach(btn => {
+      btn.addEventListener('click', function(e) {
+        e.stopPropagation();
+        deleteSession(this.dataset.sid);
+      });
+    });
+    el.querySelectorAll('.session-pin').forEach(btn => {
+      btn.addEventListener('click', function(e) {
+        e.stopPropagation();
+        const sid = this.dataset.sid;
+        const nowPinned = _togglePin(sid);
+        this.innerHTML = nowPinned ? '&#9733;' : '&#9734;';
+        this.closest('.session-item').classList.toggle('pinned', nowPinned);
+        renderSessions($('sidebar-search').value);
+      });
+    });
+  } catch (e) {
+    console.error('renderSessions error:', e);
+    el.innerHTML = '<div class="empty-state">Error loading sessions</div>';
+  }
+}
+
+export function filterSessions(text) {
+  renderSessions(text);
+}
+
+export function createSession() {
+  state.dispatch({ type: 'SET_ACTIVE_SESSION', payload: null });
+  localStorage.removeItem('activeSessionId');
+  history.replaceState(null, '', '#');
+  document.dispatchEvent(new CustomEvent('show-landing'));
+  closeSidebar();
+}
+
+export async function selectSession(id) {
+  if (id === state.activeSessionId) {
+    closeSidebar();
+    return;
+  }
+  state.dispatch({ type: 'SET_ACTIVE_SESSION', payload: id });
+  localStorage.setItem('activeSessionId', id);
+  history.replaceState(null, '', '#' + id);
+  await renderSessions();
+  closeSidebar();
+  // session-selected event is removed — store.subscribe() in app.js handles the rest
+}
+
+export async function deleteSession(id) {
+  if (!confirm('Delete this chat?')) return;
+  try {
+    await api('DELETE', '/sessions/' + id);
+    if (state.activeSessionId === id) {
+      state.dispatch({ type: 'SET_ACTIVE_SESSION', payload: null });
+      document.dispatchEvent(new CustomEvent('session-deleted', { detail: { id } }));
+    }
+    await loadSessions();
+  } catch (e) {
+    console.error('Failed to delete session:', e);
+  }
+}

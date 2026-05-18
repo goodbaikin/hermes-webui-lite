@@ -1,0 +1,162 @@
+// ============================================================================
+// STREAM-RESTORE — ストリーミング状態からDOMを復元する共通ヘルパー
+// ============================================================================
+import { appendToolBlock, findRunningToolCard, completeToolCard } from 'stream-ui';
+import { renderMessage } from 'messages';
+import { escapeHtml, formatMarkdown } from 'utils';
+
+/**
+ * Build a fresh text-block with accumulator + visible structure.
+ * This matches what onChunk expects in input.js / resume.js.
+ */
+export function createTextBlock(text) {
+  const block = document.createElement('div');
+  block.className = 'text-block text-area';
+  block.dataset.active = 'true';
+  const acc = document.createElement('span');
+  acc.className = 'text-accumulator';
+  acc.style.display = 'none';
+  acc.textContent = text;  // textContent avoids HTML escaping issues
+  const vis = document.createElement('div');
+  vis.className = 'text-visible';
+  vis.innerHTML = formatMarkdown(text);
+  block.appendChild(acc);
+  block.appendChild(vis);
+  return block;
+}
+
+/**
+ * Restore streaming DOM from server-side stream_state.
+ * Returns { msgId, contentElId } for restartStream.
+ */
+export function restoreStreamingDOM(chatEl, streamState) {
+  // 1. Render user message ONLY if not already present in DOM
+  // (sendMessage already adds user message to DOM before calling this)
+  if (streamState.user_message) {
+    const userText = streamState.user_message;
+    const existingUser = Array.from(chatEl.querySelectorAll('.message-wrap.user')).find(
+      el => el.textContent.includes(userText.substring(0, 50))
+    );
+    // Also check if the last message in msgs (which we just rendered) is the same user message
+    const lastRenderedUser = chatEl.querySelector('.message-wrap.user:last-child');
+    const isAlreadyRendered = lastRenderedUser && lastRenderedUser.textContent.includes(userText.substring(0, 50));
+    if (!existingUser && !isAlreadyRendered) {
+      const userHtml = renderMessage({ role: 'user', content: streamState.user_message });
+      chatEl.insertAdjacentHTML('beforeend', userHtml);
+    }
+  }
+
+  // 2. Create assistant placeholder — but only if no streaming assistant already exists
+  const existingStreaming = chatEl.querySelector('.message-wrap.assistant[data-streaming="true"]');
+  let msgId, contentElId;
+  if (existingStreaming) {
+    // Reuse existing streaming placeholder
+    msgId = existingStreaming.id;
+    contentElId = msgId + '-content';
+    const existingContent = document.getElementById(contentElId);
+    if (existingContent) {
+      // Just return existing — don't rebuild
+      return { msgId, contentElId };
+    }
+  }
+
+  msgId = 'msg-' + Date.now();
+  contentElId = msgId + '-content';
+  chatEl.insertAdjacentHTML('beforeend',
+    '<div class="message-wrap assistant" id="' + msgId + '" data-streaming="true">' +
+      '<div class="message assistant"><div class="prompt-glyph">┊</div>' +
+      '<div class="content" id="' + contentElId + '" data-streaming="true">' +
+        '<div class="stream-area">' +
+          '<div class="face-ticker"><span class="face-glyph">⚕</span><span class="face-verb">thinking…</span></div>' +
+        '</div>' +
+      '</div></div></div>'
+  );
+
+  const contentEl = document.getElementById(contentElId);
+  if (!contentEl) return { msgId, contentElId };
+
+  const area = contentEl.querySelector('.stream-area');
+  if (!area) return { msgId, contentElId };
+
+  // 3. Rebuild from stream_items (chronological)
+  let currentText = '';
+
+  function flushText() {
+    if (currentText) {
+      area.appendChild(createTextBlock(currentText));
+      currentText = '';
+    }
+  }
+
+  if (streamState.stream_items && streamState.stream_items.length) {
+    for (const item of streamState.stream_items) {
+      if (item.type === 'text') {
+        currentText += item.content || '';
+      } else if (item.type === 'tool') {
+        if (item.event === 'started') {
+          flushText();
+          const tc = streamState.tool_cards?.find(t =>
+            t.tool_call_id === item.tool_call_id || t.tool_name === item.tool_name
+          );
+          if (tc && tc.tool_name) {
+            appendToolBlock(contentEl, tc.tool_name, tc.preview, tc.args, tc.tool_call_id);
+          } else if (item.tool_name) {
+            appendToolBlock(contentEl, item.tool_name, '', {}, item.tool_call_id);
+          }
+        } else if (item.event === 'completed') {
+          const tc = streamState.tool_cards?.find(t =>
+            t.tool_call_id === item.tool_call_id || t.tool_name === item.tool_name
+          );
+          const card = findRunningToolCard(contentEl, item.tool_name, item.tool_call_id);
+          if (card && tc) completeToolCard(card, tc.result_preview || '');
+        }
+      }
+    }
+  } else {
+    // Fallback: partial_response
+    const text = streamState.partial_response || '';
+    if (text) currentText = text;
+  }
+  flushText();
+
+  // 4. Fallback: tool_cards without stream_items
+  if ((!streamState.stream_items || !streamState.stream_items.length) && streamState.tool_cards && streamState.tool_cards.length) {
+    for (const tc of streamState.tool_cards) {
+      if (!tc.tool_name) continue;
+      appendToolBlock(contentEl, tc.tool_name, tc.preview, tc.args, tc.tool_call_id);
+      if (tc.completed) {
+        const card = findRunningToolCard(contentEl, tc.tool_name, tc.tool_call_id);
+        if (card) completeToolCard(card, tc.result_preview || '');
+      }
+    }
+  }
+
+  // 5. Ensure one active text block exists for live delta to land in
+  // Also ensure face-ticker is at the bottom
+  const existingBlocks = area.querySelectorAll('.text-block');
+  if (existingBlocks.length === 0) {
+    area.appendChild(createTextBlock(''));
+  } else {
+    // Mark last block as active so onChunk can find it
+    const last = existingBlocks[existingBlocks.length - 1];
+    last.dataset.active = 'true';
+    // Ensure accumulator exists
+    if (!last.querySelector('.text-accumulator')) {
+      const visible = last.querySelector('.text-visible');
+      const text = visible ? visible.textContent : '';
+      last.innerHTML =
+        '<span class="text-accumulator" style="display:none">' + escapeHtml(text) + '</span>' +
+        '<div class="text-visible">' + visible.innerHTML + '</div>';
+    }
+  }
+
+  // Move face-ticker to bottom after all restoration
+  const ft = area.querySelector('.face-ticker');
+  if (ft) area.appendChild(ft);
+
+  requestAnimationFrame(() => {
+    chatEl.scrollTop = chatEl.scrollHeight;
+  });
+
+  return { msgId, contentElId };
+}

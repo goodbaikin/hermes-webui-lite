@@ -1,0 +1,261 @@
+// ============================================================================
+// MESSAGES — Unified rendering
+// ============================================================================
+import { $, escapeHtml, formatMarkdown, applyHighlight } from 'utils';
+import { state } from 'store';
+import { api } from 'api';
+
+function extractContentText(content) {
+  if (typeof content === "string") return content;
+  if (Array.isArray(content)) {
+    return content.map(part => {
+      if (typeof part === "string") return part;
+      if (part && part.type === "text" && part.text) return part.text;
+      return "";
+    }).join("");
+  }
+  return String(content || "");
+}
+
+export function clearMessages() {
+  $("chat-messages").innerHTML = "";
+}
+
+// Pagination state per session
+const _paginationState = new Map(); // sessionId -> { offset, total, hasMore, isLoading }
+
+function _getPaginationState(sessionId) {
+  if (!sessionId) return { offset: 0, total: 0, hasMore: false, isLoading: false };
+  if (!_paginationState.has(sessionId)) {
+    _paginationState.set(sessionId, { offset: 0, total: 0, hasMore: false, isLoading: false });
+  }
+  return _paginationState.get(sessionId);
+}
+
+// ============================================================================
+// renderMessages — Single unified DOM builder
+// Replaces loadMessages/resume.js/stream-restore.js scattered DOM building.
+// Signature: renderMessages(msgs, { clear, append, streamingState })
+// ============================================================================
+export function renderMessages(msgs, opts = {}) {
+  const { clear = true, append = false, streamingState = null } = opts;
+  const chatEl = $("chat-messages");
+  if (!chatEl) return;
+
+  if (clear && !append) {
+    chatEl.innerHTML = "";
+  }
+
+  if (!msgs || !msgs.length) {
+    if (clear && !append) {
+      chatEl.innerHTML = '<div class="empty-state">Start a conversation</div>';
+    }
+    return;
+  }
+
+  const html = msgs.map(m => renderMessage(m)).join("");
+
+  if (append) {
+    chatEl.insertAdjacentHTML('beforeend', html);
+  } else {
+    chatEl.innerHTML = html;
+  }
+
+  applyHighlight(chatEl);
+  scrollToBottom();
+}
+
+export async function loadMessages() {
+  if (!state.activeSessionId) return;
+  const ps = _getPaginationState(state.activeSessionId);
+  try {
+    // Fetch latest 50 messages with desc order
+    const url = "/sessions/" + state.activeSessionId + "/messages?limit=50&order=desc";
+    const data = await api("GET", url);
+    const msgs = data.items || [];
+    // Reverse to chronological order for rendering
+    msgs.reverse();
+
+    // Update pagination state
+    ps.offset = 0;
+    ps.total = data.total || 0;
+    ps.hasMore = (data.total || 0) > msgs.length;
+    ps.isLoading = false;
+
+    const session = state.sessions.find(s => s.id === state.activeSessionId);
+    $("chat-title").textContent = session?.title || "New chat";
+
+    renderMessages(msgs, { clear: true });
+  } catch (e) {
+    console.error("Failed to load messages:", e);
+  }
+}
+
+export async function loadOlderMessages() {
+  if (!state.activeSessionId) return;
+  const ps = _getPaginationState(state.activeSessionId);
+  if (ps.isLoading || !ps.hasMore) return;
+  ps.isLoading = true;
+
+  const el = $('chat-messages');
+  const oldScrollHeight = el.scrollHeight;
+
+  try {
+    const nextOffset = ps.offset + 50;
+    const url = "/sessions/" + state.activeSessionId + "/messages?limit=50&offset=" + nextOffset + "&order=desc";
+    const data = await api("GET", url);
+    const msgs = data.items || [];
+    if (!msgs.length) {
+      ps.hasMore = false;
+      ps.isLoading = false;
+      return;
+    }
+
+    // Reverse to chronological order
+    msgs.reverse();
+
+    // Prepend older messages to the top
+    const html = msgs.map(m => renderMessage(m)).join("");
+    el.insertAdjacentHTML('afterbegin', html);
+    applyHighlight(el);
+
+    // Maintain scroll position so user stays at same visual spot
+    const newScrollHeight = el.scrollHeight;
+    el.scrollTop = newScrollHeight - oldScrollHeight;
+
+    ps.offset = nextOffset;
+    ps.hasMore = msgs.length === 50;
+  } catch (e) {
+    console.error("Failed to load older messages:", e);
+  } finally {
+    ps.isLoading = false;
+  }
+}
+
+export function scrollToBottom() {
+  const el = $('chat-messages');
+  if (!el) return;
+  const images = el.querySelectorAll('img');
+  let pendingImages = images.length;
+  if (pendingImages === 0) {
+    requestAnimationFrame(() => {
+      el.scrollTop = el.scrollHeight;
+    });
+  } else {
+    images.forEach(img => {
+      if (img.complete) {
+        pendingImages--;
+      } else {
+        img.addEventListener('load', () => {
+          pendingImages--;
+          if (pendingImages === 0) el.scrollTop = el.scrollHeight;
+        });
+        img.addEventListener('error', () => {
+          pendingImages--;
+          if (pendingImages === 0) el.scrollTop = el.scrollHeight;
+        });
+      }
+    });
+    setTimeout(() => {
+      el.scrollTop = el.scrollHeight;
+    }, 500);
+  }
+}
+
+export function renderMessage(m) {
+  const role = m.role || "assistant";
+  const content = extractContentText(m.content);
+  const glyph = role === "user" ? "❯" : role === "tool" ? "┊" : "┊";
+  const cls = role === "tool" ? "assistant" : role;
+
+  // Build stream-area for unified rendering (tool calls + content in chronological order)
+  let streamAreaChildren = "";
+
+  // For assistant messages: render tool_calls and content in stream-area
+  if (role === "assistant" && m.tool_calls && m.tool_calls.length) {
+    for (const tc of m.tool_calls) {
+      const fn = tc.function || {};
+      const name = fn.name || tc.name || "";
+      if (!name) continue;  // skip empty tool cards
+      const args = fn.arguments || tc.arguments || tc.args || {};
+      const argsPreview = typeof args === "string" ? args : (args && Object.keys(args).length > 0 ? JSON.stringify(args, null, 2).substring(0, 200) : '');
+      streamAreaChildren +=
+        '<div class="tool-card completed">' +
+        '<div class="tool-header">' +
+        '<span class="tool-icon">&#10003;</span>' +
+        '<span class="tool-name">' + escapeHtml(name) + "</span>" +
+        '<span class="tool-status">完了</span>' +
+        "</div>" +
+        '<div class="tool-preview">' + escapeHtml(argsPreview) + "</div>" +
+        "</div>";
+    }
+  }
+
+  if (role === "tool") {
+    let resultPreview = "";
+    try {
+      const parsed = JSON.parse(content);
+      resultPreview = JSON.stringify(parsed, null, 2).substring(0, 500);
+    } catch (e) {
+      resultPreview = content;
+    }
+    streamAreaChildren +=
+      '<div class="tool-card completed">' +
+      '<div class="tool-header">' +
+      '<span class="tool-icon">&#10003;</span>' +
+      '<span class="tool-name">' + escapeHtml(m.name || "tool result") + "</span>" +
+      '<span class="tool-status">完了</span>' +
+      "</div>" +
+      '<details class="tool-result"><summary>結果を表示</summary>' +
+      '<pre><code>' + escapeHtml(resultPreview) + (resultPreview.length >= 500 ? "..." : "") +
+      "</code></pre></details>" +
+      "</div>";
+  }
+
+  // Content text block (for assistant/user, not tool)
+  if (content && content.trim() && role !== "tool") {
+    streamAreaChildren += '<div class="text-block text-area" data-active="false">' +
+      '<span class="text-accumulator" style="display:none">' + escapeHtml(content) + '</span>' +
+      '<div class="text-visible">' + formatMarkdown(content) + "</div></div>";
+  }
+
+  // Wrap in stream-area if we have children
+  let htmlContent = streamAreaChildren ? '<div class="stream-area">' + streamAreaChildren + '</div>' : '';
+
+  let attachmentHtml = "";
+  if (role === "user" && m.attachments && m.attachments.length) {
+    attachmentHtml =
+      '<div class="attachments-preview">' +
+      m.attachments
+        .map(a => {
+          if (a.contentType && a.contentType.startsWith("image/") && a.base64) {
+            return (
+              '<img src="data:' +
+              a.contentType +
+              ";base64," +
+              a.base64 +
+              '" style="max-width:200px;max-height:200px;border-radius:4px;margin-top:4px;">'
+            );
+          }
+          return '<div class="attachment-file">[file] ' + escapeHtml(a.name || "file") + "</div>";
+        })
+        .join("") +
+      "</div>";
+  }
+
+  return (
+    '<div class="message-wrap ' +
+    cls +
+    '"><div class="message ' +
+    cls +
+    '">' +
+    '<div class="prompt-glyph">' +
+    glyph +
+    "</div>" +
+    '<div class="content">' +
+    htmlContent +
+    attachmentHtml +
+    "</div>" +
+    "</div></div>"
+  );
+}

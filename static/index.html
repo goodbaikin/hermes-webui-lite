@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<title>Hermes Chat</title>
+<link rel="manifest" href="/static/manifest.json">
+<meta name="theme-color" content="#1E1E1E">
+<script src="/static/marked.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css">
+  <link rel="stylesheet" href="/static/css/base.css?v={{VERSION}}">
+  <link rel="stylesheet" href="/static/css/layout.css?v={{VERSION}}">
+  <link rel="stylesheet" href="/static/css/landing.css?v={{VERSION}}">
+  <link rel="stylesheet" href="/static/css/messages.css?v={{VERSION}}">
+  <link rel="stylesheet" href="/static/css/components.css?v={{VERSION}}">
+  <link rel="stylesheet" href="/static/css/input.css?v={{VERSION}}">
+  <link rel="stylesheet" href="/static/css/mobile.css?v={{VERSION}}">
+  <link rel="stylesheet" href="/static/css/statusbar.css?v={{VERSION}}">
+  <link rel="stylesheet" href="/static/css/settings.css?v={{VERSION}}">
+  <link rel="stylesheet" href="/static/css/terminal.css?v={{VERSION}}">
+  <link rel="stylesheet" href="/static/node_modules/xterm/css/xterm.css?v={{VERSION}}">
+</head>
+<body>
+
+<div id="sidebar">
+  <div id="sidebar-header">
+    <button id="new-chat-btn">
+      <span>+</span> New chat
+    </button>
+    <div id="sidebar-search-row">
+      <input type="text" id="sidebar-search" placeholder="Search sessions...">
+      <button id="profile-filter-btn" title="Filter by profile">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;">
+          <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
+        </svg>
+      </button>
+    </div>
+    <div id="profile-filter-dropdown" style="display:none;"></div>
+  </div>
+  <div id="session-list"></div>
+</div>
+
+<div id="sidebar-overlay"></div>
+
+<div id="main">
+  <div id="chat-header">
+    <div id="chat-header-left">
+      <button id="sidebar-toggle" >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width:20px;height:20px;"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+      </button>
+      <span id="chat-title">Hermes</span>
+    </div>
+    <div id="chat-header-right">
+      <button id="terminal-toggle-btn" title="Terminal">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;">
+          <rect x="2" y="3" width="20" height="18" rx="2" ry="2"></rect>
+          <line x1="6" y1="8" x2="10" y2="12"></line>
+          <line x1="6" y1="16" x2="14" y2="16"></line>
+        </svg>
+      </button>
+      <button id="settings-btn" title="Settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <div id="connection-error">
+    <span>API Server\u306B\u63A5\u7D9A\u3067\u304D\u307E\u305B\u3093</span>
+    <button id="connection-error-close">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+    </button>
+  </div>
+
+  <!-- Landing view: centered input like ChatGPT -->
+  <div id="landing-view">
+    <div id="landing-header">
+      <button id="landing-sidebar-toggle">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width:20px;height:20px;"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+      </button>
+      <span id="landing-chat-title">Hermes</span>
+    </div>
+    <div class="landing-content">
+      <div class="landing-title">What can I help with?</div>
+      <div id="landing-attachments"></div>
+      <div class="landing-input-box">
+        <button class="landing-upload" id="landing-upload-btn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:20px;height:20px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+        </button>
+        <input type="file" id="landing-upload-input" multiple>
+        <span class="input-prompt">❯</span>
+        <button id="landing-profile-picker-trigger">
+          <span class="pp-trigger-label">プロファイル</span>
+          <svg class="pp-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;"><polyline points="6 9 12 15 18 9"></polyline></svg>
+        </button>
+        <div id="landing-profile-picker-dropdown"></div>
+        <textarea id="landing-input" rows="1" placeholder="Message Hermes..."></textarea>
+        <button class="landing-send" id="landing-send-btn">→</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="chat-messages"></div>
+  <div id="input-area">
+    <div id="input-wrapper">
+      <div id="attachments"></div>
+      <div id="input-box">
+        <button id="upload-btn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:20px;height:20px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+        </button>
+        <input type="file" id="upload-input" multiple>
+        <span class="input-prompt">❯</span>
+        <textarea id="chat-input" rows="1" placeholder="Message Hermes..."></textarea>
+        <button id="send-btn" disabled>→</button>
+      </div>
+    </div>
+  </div>
+  <div id="status-bar">
+    <span id="status-indicator"></span>
+  </div>
+</div>
+
+<!-- Terminal panel (xterm.js) — right side split with tabs -->
+<div id="terminal-panel">
+  <div id="terminal-resize-handle"></div>
+  <div id="terminal-header">
+    <div id="terminal-tabs">
+      <div class="terminal-tab active" data-tab="0"><span class="tab-name">bash</span><button class="tab-close">×</button></div>
+    </div>
+    <div id="terminal-header-actions">
+      <button class="terminal-header-btn" id="terminal-new-tab-btn" title="New tab">+</button>
+      <button class="terminal-header-btn" id="terminal-clear-btn" title="Clear">⌧</button>
+      <button class="terminal-header-btn" id="terminal-close-btn" title="Close">×</button>
+    </div>
+  </div>
+  <div id="terminal-container"></div>
+</div>
+
+<!-- Settings Modal -->
+  <div id="settings-modal">
+    <div id="settings-modal-backdrop"></div>
+    <div id="settings-modal-panel">
+      <div id="settings-modal-header">
+        <span>Settings</span>
+        <button id="settings-modal-close">×</button>
+      </div>
+      <div id="settings-modal-content"></div>
+    </div>
+  </div>
+
+<!-- Cache busting for Safari ES Modules -->
+<script>
+(function() {
+  var expectedVersion = '{{VERSION}}';
+  var storedVersion = localStorage.getItem('hermes_webui_version');
+  if (storedVersion && storedVersion !== expectedVersion) {
+    console.log('[CacheBust] Version mismatch: stored=' + storedVersion + ', expected=' + expectedVersion + '. Clearing cache...');
+    if ('caches' in window) {
+      caches.keys().then(function(names) {
+        names.forEach(function(name) { caches.delete(name); });
+      });
+    }
+    localStorage.setItem('hermes_webui_version', expectedVersion);
+    window.location.reload(true);
+    return;
+  }
+  localStorage.setItem('hermes_webui_version', expectedVersion);
+})();
+</script>
+
+<!-- Import map: centralizes all module URLs for cache busting -->
+<script type="importmap">
+{
+  "imports": {
+    "utils": "/static/js/utils.js?v={{VERSION}}",
+    "api": "/static/js/api.js?v={{VERSION}}",
+    "store": "/static/js/store.js?v={{VERSION}}",
+    "stream": "/static/js/stream.js?v={{VERSION}}",
+    "sidebar": "/static/js/sidebar.js?v={{VERSION}}",
+    "views": "/static/js/views.js?v={{VERSION}}",
+    "messages": "/static/js/messages.js?v={{VERSION}}",
+    "input": "/static/js/input.js?v={{VERSION}}",
+    "stream-ui": "/static/js/stream-ui.js?v={{VERSION}}",
+    "stream-restore": "/static/js/stream-restore.js?v={{VERSION}}",
+    "connection": "/static/js/connection.js?v={{VERSION}}",
+    "storage": "/static/js/storage.js?v={{VERSION}}",
+    "resume": "/static/js/resume.js?v={{VERSION}}",
+    "notify": "/static/js/notify.js?v={{VERSION}}",
+    "sync": "/static/js/sync.js?v={{VERSION}}",
+    "statusbar": "/static/js/statusbar.js?v={{VERSION}}",
+    "profile-picker": "/static/js/profile-picker.js?v={{VERSION}}",
+    "model-picker": "/static/js/model-picker.js?v={{VERSION}}",
+    "settings": "/static/js/settings.js?v={{VERSION}}",
+    "terminal": "/static/js/terminal.js?v={{VERSION}}"
+  }
+}
+</script>
+
+<!-- Terminal script (non-module for global scope) -->
+<script src="/static/js/terminal.js?v={{VERSION}}"></script>
+
+<!-- Terminal (non-module for global functions) -->
+
+<!-- ES Modules entry point -->
+  <script type="module" src="/static/js/app.js?v={{VERSION}}"></script>
+
+</body>
+</html>
