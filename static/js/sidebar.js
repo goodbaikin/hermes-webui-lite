@@ -4,6 +4,7 @@
 import { $, escapeHtml } from 'utils';
 import { state } from 'store';
 import { api } from 'api';
+import { streamClient } from 'stream';
 
 const LS_KEY_PINNED = 'hermes_pinned_sessions';
 const LS_KEY_PROFILE_FILTER = 'hermes_profile_filter';
@@ -257,6 +258,13 @@ export async function selectSession(id) {
   if (id === state.activeSessionId) {
     closeSidebar();
     return;
+  }
+  // If the current session is streaming, disconnect its WebSocket without
+  // sending interrupt so the server-side SSE continues. We will resume via
+  // differential sync when the user switches back.
+  const currentId = state.activeSessionId;
+  if (currentId && state.streamingSessions.has(currentId)) {
+    streamClient.disconnect(currentId);
   }
   state.dispatch({ type: 'SET_ACTIVE_SESSION', payload: id });
   localStorage.setItem('activeSessionId', id);

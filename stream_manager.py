@@ -80,11 +80,20 @@ class SessionStream:
 
         # --- Event buffer ---
         self._buffer: deque[_BufferedEvent] = deque(maxlen=_MAX_BUFFER_EVENTS)
-        self._next_offset = 0
+        self._events_file = _BUFFER_DIR / f"{session_id}.events"
+        # Initialize next_offset from existing file so new events continue the sequence
+        self._next_offset = self._count_events_in_file()
         self._last_activity = time.monotonic()
 
-        # --- File-based persistent buffer (unlimited, append-only) ---
-        self._events_file = _BUFFER_DIR / f"{session_id}.events"
+    def _count_events_in_file(self) -> int:
+        """Count lines in persistent events file (fast)."""
+        if not self._events_file.exists():
+            return 0
+        try:
+            with open(self._events_file, "r", encoding="utf-8") as f:
+                return sum(1 for _ in f)
+        except Exception:
+            return 0
 
     # ------------------------------------------------------------------
     # Buffer
@@ -217,6 +226,11 @@ class SessionStream:
 
     async def stop_sse(self) -> None:
         """Stop upstream SSE connection."""
+        if not self._sse_active and (self._sse_task is None or self._sse_task.done()):
+            return
+        import traceback
+        caller = ''.join(traceback.format_stack()[-3:-1])
+        logger.info("[SessionStream:%s] stop_sse called from:\n%s", self.session_id, caller)
         self._sse_active = False
         if self._sse_response:
             try:
@@ -227,9 +241,11 @@ class SessionStream:
         if self._sse_task and not self._sse_task.done():
             self._sse_task.cancel()
             try:
-                await self._sse_task
+                await asyncio.wait_for(self._sse_task, timeout=5.0)
             except asyncio.CancelledError:
                 pass
+            except asyncio.TimeoutError:
+                logger.warning("[SessionStream:%s] SSE task cancel timed out, forcing cleanup", self.session_id)
         self._sse_task = None
         # Record response duration if stream was running
         self._stream_ended_at = time.monotonic()

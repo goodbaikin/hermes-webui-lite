@@ -30,6 +30,7 @@ class StreamClient {
     if (sinceOffset !== undefined && sinceOffset !== null && sinceOffset > 0) {
       url += `?since=${encodeURIComponent(sinceOffset)}`;
     }
+    console.log('[StreamClient] WebSocket URL:', url, 'sinceOffset:', sinceOffset);
     return url;
   }
 
@@ -71,8 +72,13 @@ class StreamClient {
 
     this.ws.onclose = (ev) => {
       this._stopStallTimer();
-      // If the stream was explicitly aborted, don't reconnect
+      // If the stream was explicitly aborted (sessionId or callbacks cleared), don't reconnect
       if (!this.sessionId || !this.callbacks) {
+        this.ws = null;
+        return;
+      }
+      // Normal closure (1000) from server-side stream completion — don't reconnect
+      if (ev.code === 1000) {
         this.ws = null;
         return;
       }
@@ -95,15 +101,13 @@ class StreamClient {
       clearTimeout(this.reconnectTimer);
     }
     this.reconnectTimer = setTimeout(() => {
-      // Don't reconnect if no sessionId set (explicitly aborted)
-      if (!this.sessionId) {
+      // Don't reconnect if no sessionId set (explicitly aborted or switched away)
+      if (!this.sessionId || !this.callbacks) {
         return;
       }
-      if (this.sessionId) {
-        // Clear dedup set before reconnect to avoid stale offset issues
-        this._seenOffsets.clear();
-        this._connect(this.sessionId, this.lastOffset);
-      }
+      // Clear dedup set before reconnect to avoid stale offset issues
+      this._seenOffsets.clear();
+      this._connect(this.sessionId, this.lastOffset);
     }, this.reconnectDelay);
   }
 
@@ -339,8 +343,10 @@ class StreamClient {
   // ------------------------------------------------------------------
 
   startStream(sessionId, message, attachments, callbacks, sinceOffset) {
-    // If already streaming for this session, close existing WebSocket first (but don't fire callbacks)
-    if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING) && state.streamingSessions.has(sessionId)) {
+    // Close any existing WebSocket on this client before starting a new stream.
+    // Each StreamClient instance manages exactly one WebSocket; we must clean
+    // up the old one regardless of session to avoid ghost connections.
+    if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
       console.warn('[StreamClient] Closing existing WebSocket before starting new one for session', sessionId);
       try { this.ws.close(1000, 'New stream starting'); } catch (e) {}
       this.ws = null;
@@ -366,16 +372,6 @@ class StreamClient {
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
-    }
-
-    // Close previous WebSocket if still open or connecting
-    if (this.ws) {
-      try {
-        this.ws.close(1000, 'New stream starting');
-      } catch (e) {
-        // ignore
-      }
-      this.ws = null;
     }
 
     // Update URL hash with session ID for cross-device sync
@@ -412,6 +408,14 @@ class StreamClient {
     this._updateServerState(sessionId, false);
   }
 
+  disconnect() {
+    // Close WebSocket WITHOUT sending interrupt.
+    // Server-side SSE continues; client can resume via differential sync.
+    this.sessionId = null;
+    this.callbacks = null;
+    this._cleanup();
+  }
+
   _updateServerState(sessionId, isStreaming, userMessage) {
     // Fallback: notify server of streaming state change.
     // Store.streamingSessions is the single source of truth; this is for
@@ -432,33 +436,33 @@ class StreamClient {
 // ============================================================================
 // STREAM MANAGER — Multi-session WebSocket manager
 // Uses store.streamingSessions as the single source of truth.
-// No local _clients map — all state lives in the store.
+// Maintains one StreamClient per session for parallel streaming.
 // ============================================================================
 class StreamManager {
   constructor() {
-    this._client = null; // Only one active stream at a time
+    this._clients = new Map(); // sessionId -> StreamClient
   }
 
   startStream(sessionId, message, attachments, callbacks, sinceOffset) {
     // Abort any existing stream for the SAME session only.
-    // Different sessions can stream in parallel.
-    if (this._client && this._client.sessionId === sessionId) {
-      this._client.abortStream(sessionId);
-      this._client = null;
+    const existing = this._clients.get(sessionId);
+    if (existing) {
+      existing.abortStream(sessionId);
+      this._clients.delete(sessionId);
     }
 
     const client = new StreamClient();
-    this._client = client;
+    this._clients.set(sessionId, client);
 
     // Wrap callbacks to auto-cleanup on done/error
     const wrappedCallbacks = {
       ...callbacks,
       onDone: () => {
-        this._client = null;
+        this._clients.delete(sessionId);
         if (callbacks.onDone) callbacks.onDone();
       },
       onError: (err) => {
-        this._client = null;
+        this._clients.delete(sessionId);
         if (callbacks.onError) callbacks.onError(err);
       }
     };
@@ -468,17 +472,29 @@ class StreamManager {
   }
 
   abortStream(sessionId) {
-    if (this._client && this._client.sessionId === sessionId) {
-      this._client.abortStream(sessionId);
-      this._client = null;
+    const client = this._clients.get(sessionId);
+    if (client) {
+      client.abortStream(sessionId);
+      this._clients.delete(sessionId);
+    }
+  }
+
+  disconnect(sessionId) {
+    // Close WebSocket for this session WITHOUT sending interrupt.
+    // Use when switching away from a session so the server-side SSE
+    // continues and can be resumed later via differential sync.
+    const client = this._clients.get(sessionId);
+    if (client) {
+      client.disconnect();
+      this._clients.delete(sessionId);
     }
   }
 
   abortAll() {
-    if (this._client) {
-      this._client.abortStream(this._client.sessionId);
-      this._client = null;
+    for (const [sid, client] of this._clients) {
+      client.abortStream(sid);
     }
+    this._clients.clear();
   }
 
   isStreaming(sessionId) {
@@ -503,6 +519,9 @@ export const streamClient = {
   },
   abortStream(sessionId) {
     return streamManager.abortStream(sessionId);
+  },
+  disconnect(sessionId) {
+    return streamManager.disconnect(sessionId);
   },
   get sessionId() {
     const sessions = streamManager.getStreamingSessions();

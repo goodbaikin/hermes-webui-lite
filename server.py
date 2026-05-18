@@ -1410,20 +1410,21 @@ def _cleanup_old_buffers():
 app = create_app()
 
 if __name__ == "__main__":
-    # Clear all streaming buffers on startup — stale states from previous run should not persist
-    logger.info("Clearing stale streaming buffers on startup...")
+    # Clear streaming state files on startup — stale states from previous run should not persist.
+    # Keep .events files for differential sync across restarts.
+    logger.info("Clearing stale streaming state files on startup...")
     _streaming_states.clear()
     _sse_event_buffers.clear()
     try:
+        now = time.time()
         for path in _BUFFER_DIR.glob("*.state"):
             try:
-                path.unlink()
-                events_path = path.with_suffix(".events")
-                if events_path.exists():
-                    events_path.unlink()
+                mtime = path.stat().st_mtime
+                if now - mtime > _STREAM_STATE_TTL:
+                    path.unlink()
             except Exception:
                 pass
-        logger.info("Cleared all streaming buffer files")
+        logger.info("Cleared stale streaming state files")
     except Exception:
         pass
 
