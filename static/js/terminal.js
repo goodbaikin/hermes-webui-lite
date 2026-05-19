@@ -1,32 +1,56 @@
 /**
- * Terminal panel — xterm.js integration with multi-tab support
+ * Terminal panel — single-tab xterm.js integration
  * (Non-module version — globals for compatibility)
  */
 
-let _tabs = [];
-let _activeTabId = 0;
-let _nextTabId = 1;
+let _term = null;
+let _ws = null;
+let _fitAddon = null;
+let _container = null;
 let _isOpen = false;
 let _sessionId = '';
 
-function _getWsUrl(sessionId, tabId) {
+function _getWsUrl(sessionId) {
   const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
   const profile = (typeof state !== 'undefined' && state.currentProfile) ? state.currentProfile : '';
-  let url = protocol + '//' + location.host + '/ws/terminal/' + encodeURIComponent(sessionId || 'default') + '?tab=' + tabId;
-  if (profile) url += '&profile=' + encodeURIComponent(profile);
+  let url = protocol + '//' + location.host + '/ws/terminal/' + encodeURIComponent(sessionId || 'default');
+  if (profile) url += '?profile=' + encodeURIComponent(profile);
   return url;
 }
 
 function initTerminal(sessionId) {
   _sessionId = sessionId || '';
-  // Update sessionId for all tabs, reconnect active tab if open
-  _tabs.forEach(t => {
-    t.sessionId = _sessionId;
-  });
-  const activeTab = _tabs.find(t => t.id === _activeTabId);
-  if (activeTab && _isOpen) {
-    _reconnectTab(activeTab);
+  if (_isOpen && _ws) {
+    // Force close old terminal before reconnecting for new session
+    _destroyTerminal();
+    if (_isOpen) {
+      toggleTerminal();
+    }
   }
+}
+
+function _destroyTerminal() {
+  // Close WebSocket
+  if (_ws) {
+    try { _ws.close(); } catch (e) {}
+    _ws = null;
+  }
+  // Dispose xterm
+  if (_term) {
+    try { _term.dispose(); } catch (e) {}
+    _term = null;
+  }
+  // Remove container
+  if (_container && _container.parentNode) {
+    _container.parentNode.removeChild(_container);
+    _container = null;
+  }
+  _fitAddon = null;
+  _isOpen = false;
+  const panel = document.getElementById('terminal-panel');
+  if (panel) panel.style.display = 'none';
+  const btn = document.getElementById('terminal-toggle-btn');
+  if (btn) btn.classList.remove('active');
 }
 
 function isTerminalOpen() {
@@ -47,6 +71,9 @@ async function toggleTerminal() {
     return;
   }
 
+  // Always destroy old terminal before opening a new one
+  _destroyTerminal();
+
   panel.style.display = 'flex';
   _isOpen = true;
 
@@ -54,106 +81,13 @@ async function toggleTerminal() {
     await _loadXterm();
   }
 
-  if (_tabs.length === 0) {
-    await _createTab(0);
-  } else {
-    _tabs.forEach(t => {
-      if (t.id === _activeTabId) {
-        t.container.style.visibility = 'visible';
-        t.container.style.pointerEvents = 'auto';
-      } else {
-        t.container.style.visibility = 'hidden';
-        t.container.style.pointerEvents = 'none';
-      }
-    });
-    const activeTab = _tabs.find(t => t.id === _activeTabId);
-    if (activeTab && activeTab.fitAddon) {
-      requestAnimationFrame(() => {
-        activeTab.fitAddon.fit();
-        _sendResize(activeTab);
-      });
-    }
-  }
+  // Show waiting message before creating terminal
+  _container = document.createElement('div');
+  _container.style.cssText = 'position:absolute;top:0;left:0;right:0;bottom:0;';
+  const containerParent = document.getElementById('terminal-container');
+  if (containerParent) containerParent.appendChild(_container);
 
-  requestAnimationFrame(() => {
-    _tabs.forEach(t => {
-      if (t.fitAddon) {
-        t.fitAddon.fit();
-      }
-    });
-  });
-
-  _renderTabs();
-
-  if (panel && !panel._resizeObserver) {
-    panel._resizeObserver = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        if (entry.target.style.display !== 'none') {
-          // ResizeObserver triggered, fit will be called on active tab only
-          const activeTab = _tabs.find(t => t.id === _activeTabId);
-          if (activeTab && activeTab.fitAddon) {
-            activeTab.fitAddon.fit();
-          }
-        }
-      }
-    });
-    panel._resizeObserver.observe(panel);
-  }
-}
-
-function closeTerminal() {
-  const panel = document.getElementById('terminal-panel');
-  if (panel) panel.style.display = 'none';
-  _isOpen = false;
-  const btn = document.getElementById('terminal-toggle-btn');
-  if (btn) btn.classList.remove('active');
-}
-
-function clearTerminal() {
-  const activeTab = _tabs.find(t => t.id === _activeTabId);
-  if (activeTab && activeTab.term) activeTab.term.clear();
-}
-
-async function newTerminalTab() {
-  if (!window.Terminal) {
-    await _loadXterm();
-  }
-  const tabId = _nextTabId++;
-  await _createTab(tabId);
-  _switchTab(tabId);
-}
-
-function closeTerminalTab(tabId) {
-  const idx = _tabs.findIndex(t => t.id === tabId);
-  if (idx === -1) return;
-  const tab = _tabs[idx];
-  if (tab.ws) {
-    try { tab.ws.close(); } catch (e) {}
-  }
-  if (tab.term) {
-    try { tab.term.dispose(); } catch (e) {}
-  }
-  if (tab.container && tab.container.parentNode) {
-    tab.container.parentNode.removeChild(tab.container);
-  }
-  _tabs.splice(idx, 1);
-  if (_tabs.length === 0) {
-    closeTerminal();
-    return;
-  }
-  if (_activeTabId === tabId) {
-    _switchTab(_tabs[Math.min(idx, _tabs.length - 1)].id);
-  } else {
-    _renderTabs();
-  }
-}
-
-async function _createTab(tabId) {
-  const container = document.createElement('div');
-  container.style.cssText = 'position:absolute;top:0;left:0;right:0;bottom:0;visibility:hidden;pointer-events:none;';
-  document.getElementById('terminal-container').appendChild(container);
-
-  const term = new window.Terminal({
+  _term = new window.Terminal({
     fontFamily: '"SF Mono", Monaco, "Cascadia Code", "JetBrains Mono", monospace',
     fontSize: 13,
     theme: {
@@ -182,143 +116,189 @@ async function _createTab(tabId) {
     scrollback: 10000,
   });
 
-  const fitAddon = new window.FitAddon.FitAddon();
-  term.loadAddon(fitAddon);
+  _fitAddon = new window.FitAddon.FitAddon();
+  _term.loadAddon(_fitAddon);
 
-  container.style.visibility = 'visible';
-  container.style.pointerEvents = 'auto';
-  term.open(container);
-  fitAddon.fit();
+  await document.fonts.ready;
+  _term.open(_container);
+  _fitAddon.fit();
 
-  const tab = {
-    id: tabId,
-    term,
-    ws: null,
-    fitAddon,
-    container,
-    sessionId: _sessionId,
-  };
+  _term.writeln('\x1b[90m[Closing old terminal...]\x1b[0m');
 
-  _tabs.push(tab);
+  // Wait for server-side PTY cleanup to complete (avoid API Server race)
+  await new Promise(r => setTimeout(r, 200));
 
-  if (_tabs.length === 1) {
-    _activeTabId = tabId;
-  } else {
-    container.style.visibility = 'hidden';
-    container.style.pointerEvents = 'none';
-  }
+  _term.clear();
 
-  term.onData((data) => {
-    if (tab.ws && tab.ws.readyState === WebSocket.OPEN) {
-      tab.ws.send(data);
+  _term.onData((data) => {
+    if (_ws && _ws.readyState === WebSocket.OPEN) {
+      _ws.send(data);
     }
   });
 
-  _connectTab(tab);
-  return tab;
+  _connect();
+
+  if (panel && !panel._resizeObserver) {
+    panel._resizeObserver = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.target.style.display !== 'none' && _fitAddon) {
+          _fitAddon.fit();
+        }
+      }
+    });
+    panel._resizeObserver.observe(panel);
+  }
 }
 
-function _connectTab(tab) {
-  if (tab.ws) {
-    try { tab.ws.close(); } catch (e) {}
+function closeTerminal() {
+  const panel = document.getElementById('terminal-panel');
+  if (panel) panel.style.display = 'none';
+  _isOpen = false;
+  const btn = document.getElementById('terminal-toggle-btn');
+  if (btn) btn.classList.remove('active');
+  // Close WebSocket to trigger server-side PTY cleanup
+  if (_ws) {
+    try { _ws.close(); } catch (e) {}
+    _ws = null;
   }
-  const url = _getWsUrl(tab.sessionId, tab.id);
+  // Also dispose xterm and clear container so next open is fresh
+  if (_term) {
+    try { _term.dispose(); } catch (e) {}
+    _term = null;
+  }
+  if (_container && _container.parentNode) {
+    _container.parentNode.removeChild(_container);
+    _container = null;
+  }
+  _fitAddon = null;
+}
+
+function clearTerminal() {
+  if (_term) _term.clear();
+}
+
+async function _createTerminal() {
+  const containerParent = document.getElementById('terminal-container');
+  if (!containerParent) return;
+
+  // Clean up existing
+  if (_container && _container.parentNode) {
+    _container.parentNode.removeChild(_container);
+  }
+  if (_term) {
+    try { _term.dispose(); } catch (e) {}
+  }
+
+  _container = document.createElement('div');
+  _container.style.cssText = 'position:absolute;top:0;left:0;right:0;bottom:0;';
+  containerParent.appendChild(_container);
+
+  _term = new window.Terminal({
+    fontFamily: '"SF Mono", Monaco, "Cascadia Code", "JetBrains Mono", monospace',
+    fontSize: 13,
+    theme: {
+      background: '#1a1a1a',
+      foreground: '#d4d4d4',
+      cursor: '#d4d4d4',
+      selectionBackground: '#264f78',
+      black: '#000000',
+      red: '#cd3131',
+      green: '#0dbc79',
+      yellow: '#e5e510',
+      blue: '#2472c8',
+      magenta: '#bc3fbc',
+      cyan: '#11a8cd',
+      white: '#e5e5e5',
+      brightBlack: '#666666',
+      brightRed: '#f14c4c',
+      brightGreen: '#23d18b',
+      brightYellow: '#f5f543',
+      brightBlue: '#3b8eea',
+      brightMagenta: '#d670d6',
+      brightCyan: '#29b8db',
+      brightWhite: '#e5e5e5',
+    },
+    cursorBlink: true,
+    scrollback: 10000,
+  });
+
+  _fitAddon = new window.FitAddon.FitAddon();
+  _term.loadAddon(_fitAddon);
+
+  await document.fonts.ready;
+  _term.open(_container);
+  _fitAddon.fit();
+
+  _term.onData((data) => {
+    if (_ws && _ws.readyState === WebSocket.OPEN) {
+      _ws.send(data);
+    }
+  });
+
+  _connect();
+}
+
+function _connect() {
+  if (_ws) {
+    try { _ws.close(); } catch (e) {}
+  }
+  const url = _getWsUrl(_sessionId);
   const ws = new WebSocket(url);
-  tab.ws = ws;
+  _ws = ws;
 
   ws.onopen = () => {
-    tab.term.writeln('\x1b[90m[Connected]\x1b[0m');
-    _sendResize(tab);
+    if (_ws !== ws) return; // stale connection
+    if (_term) _term.writeln('\x1b[90m[Connected]\x1b[0m');
+    _sendResize();
   };
 
   ws.onmessage = (ev) => {
+    if (_ws !== ws) return; // stale connection
     let data = ev.data;
     if (data instanceof Blob) {
-      data.text().then(text => { processMessage(text); });
+      data.text().then(text => { _processMessage(text); });
       return;
     }
-    processMessage(data);
-  };
-
-  function processMessage(data) {
-    console.log("[terminal] processMessage:", typeof data, data.substring(0, 50));
-    if (typeof data === 'string' && data.includes('[Connected to') && data.includes(']')) {
-      const match = data.match(/\[Connected to ([^\]]+)\]/);
-      if (match && !tab.nodeLabel) {
-        tab.nodeLabel = match[1];
-        _renderTabs();
-      }
+    if (data instanceof ArrayBuffer) {
+      data = new TextDecoder().decode(data);
     }
-    tab.term.write(data, () => {
-      tab.term.scrollToBottom();
-    });
-  }
+    _processMessage(data);
+  };
 
   ws.onclose = () => {
-    tab.term.writeln('\x1b[90m[Disconnected]\x1b[0m');
+    if (_ws !== ws) return; // stale connection
+    if (_term) _term.writeln('\x1b[90m[Disconnected]\x1b[0m');
   };
   ws.onerror = () => {
-    tab.term.writeln('\x1b[91m[Error]\x1b[0m');
+    if (_ws !== ws) return; // stale connection
+    if (_term) _term.writeln('\x1b[91m[Error]\x1b[0m');
   };
 }
 
-function _reconnectTab(tab) {
-  _connectTab(tab);
-}
-
-function _switchTab(tabId) {
-  _activeTabId = tabId;
-  _tabs.forEach(t => {
-    if (t.id === tabId) {
-      t.container.style.visibility = 'visible';
-      t.container.style.pointerEvents = 'auto';
-    } else {
-      t.container.style.visibility = 'hidden';
-      t.container.style.pointerEvents = 'none';
-    }
-  });
-  const tab = _tabs.find(t => t.id === tabId);
-  if (tab && tab.fitAddon) {
-    requestAnimationFrame(() => {
-      tab.fitAddon.fit();
-      _sendResize(tab);
-    });
+function _processMessage(data) {
+  if (typeof data !== 'string') {
+    console.warn('[terminal] data is not string, type=', typeof data);
+    return;
   }
-  _renderTabs();
+  console.log('[terminal] recv:', data.substring(0, 50));
+  try {
+    _term.write(data, () => {
+      _term.scrollToBottom();
+    });
+  } catch (exc) {
+    console.error('[terminal] term.write error:', exc);
+  }
 }
 
-function _renderTabs() {
-  const tabsEl = document.getElementById('terminal-tabs');
-  if (!tabsEl) return;
-  tabsEl.innerHTML = _tabs.map(t => {
-    const active = t.id === _activeTabId ? ' active' : '';
-    const label = t.nodeLabel || 'bash';
-    return '<div class="terminal-tab' + active + '" data-tab="' + t.id + '" title="' + label + '">' +
-      '<span class="tab-name">' + label + '</span>' +
-      '<button class="tab-close" data-tab="' + t.id + '">×</button>' +
-      '</div>';
-  }).join('');
-
-  tabsEl.querySelectorAll('.terminal-tab').forEach(el => {
-    el.addEventListener('click', (e) => {
-      if (e.target.classList.contains('tab-close')) return;
-      _switchTab(parseInt(el.dataset.tab));
-    });
-  });
-
-  tabsEl.querySelectorAll('.tab-close').forEach(el => {
-    el.addEventListener('click', (e) => {
-      e.stopPropagation();
-      closeTerminalTab(parseInt(el.dataset.tab));
-    });
-  });
+function _reconnect() {
+  _connect();
 }
 
-function _sendResize(tab) {
-  if (!tab.term || !tab.ws || tab.ws.readyState !== WebSocket.OPEN) return;
-  const cols = tab.term.cols || 80;
-  const rows = tab.term.rows || 24;
-  tab.ws.send('\x01RESIZE:' + cols + ',' + rows);
+function _sendResize() {
+  if (!_term || !_ws || _ws.readyState !== WebSocket.OPEN) return;
+  const cols = _term.cols || 80;
+  const rows = _term.rows || 24;
+  _ws.send('\x01RESIZE:' + cols + ',' + rows);
 }
 
 function _loadXterm() {
@@ -356,9 +336,7 @@ function initTerminalResize() {
       const delta = startX - ev.clientX;
       const newW = Math.max(200, Math.min(window.innerWidth * 0.6, startW + delta));
       panel.style.width = newW + 'px';
-      _tabs.forEach(t => {
-        if (t.fitAddon && t.id === _activeTabId) t.fitAddon.fit();
-      });
+      if (_fitAddon) _fitAddon.fit();
     };
 
     const onUp = () => {
@@ -378,4 +356,3 @@ window.toggleTerminal = toggleTerminal;
 window.closeTerminal = closeTerminal;
 window.initTerminal = initTerminal;
 window.isTerminalOpen = isTerminalOpen;
-window._tabs = _tabs;

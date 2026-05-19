@@ -44,7 +44,7 @@ def _get_git_hash():
         # Fallback: use timestamp for cache busting when git fails
         return str(int(time.time()))
 
-_BUILD_VERSION = _get_git_hash() + '-termfix16'
+_BUILD_VERSION = _get_git_hash() + '-termfix17'
 _BUILD_TIME = datetime.now().isoformat()
 
 # ============================================================================
@@ -829,21 +829,16 @@ import struct
 import termios
 import fcntl
 
-_terminal_processes = {}  # session_id:tab_id -> {'proc': Process, 'ws': WebSocketResponse, 'master_fd': int}
+_terminal_processes = {}  # session_id -> {'proc': Process, 'ws': WebSocketResponse, 'master_fd': int}
 _terminal_lock = asyncio.Lock()
 
 async def terminal_websocket(request):
-    """WebSocket endpoint for browser terminal (xterm.js).
-
-    For local node: spawns a PTY with bash.
-    For remote node: executes commands via node_exec (terminal.exec) with cwd tracking.
-    """
+    """WebSocket endpoint for browser terminal (xterm.js). Single terminal per session."""
     session_id = request.match_info.get("session_id", "default")
-    tab_id = request.query.get("tab", "0")
-    key = f"{session_id}:{tab_id}"
+    key = session_id
     ws = web.WebSocketResponse()
     await ws.prepare(request)
-    logger.info(f"[terminal] WebSocket connected: session={session_id} tab={tab_id}")
+    logger.info(f"[terminal] WebSocket connected: session={session_id}")
 
     # Resolve profile config to determine target node
     profile_config = await _get_session_profile_config(session_id)
@@ -856,31 +851,55 @@ async def terminal_websocket(request):
     path_prefixes = profile_config.get('path_prefixes', []) if profile_config else []
     initial_cwd = path_prefixes[0] if path_prefixes else None
 
-    # default profile runs on API Server (via 'default' remote node)
-    # other local profiles run on WebUI server itself
     if profile_name == 'default' and node_id == 'local':
         node_id = 'default'
 
     logger.info(f"[terminal] profile={profile_name} node_id={node_id} cwd={initial_cwd}")
 
-    # Kill any existing terminal for this key
+    # Kill any existing terminal for this session — always enforce 1 PTY per session
     async with _terminal_lock:
         old = _terminal_processes.pop(key, None)
         if old:
+            logger.info(f"[terminal] killing existing PTY for session={session_id}")
+            # Cancel forwarding task first (local PTY mode)
+            try:
+                if old.get('task'):
+                    old['task'].cancel()
+                    try:
+                        await old['task']
+                    except asyncio.CancelledError:
+                        pass
+            except Exception:
+                pass
+            # Close API Server WS first (remote mode) so API Server kills the PTY
+            try:
+                if old.get('api_ws') and not old['api_ws'].closed:
+                    await old['api_ws'].close()
+            except Exception:
+                pass
+            # Give API Server time to clean up the PTY before accepting new connection
+            await asyncio.sleep(0.3)
+            # Close browser WS
+            try:
+                if old.get('ws') and not old['ws'].closed:
+                    await old['ws'].close()
+            except Exception:
+                pass
+            # Kill local bash process
             try:
                 if old.get('proc'):
                     old['proc'].kill()
                     await old['proc'].wait()
             except Exception:
                 pass
+            # Close master FD
             try:
                 if old.get('master_fd') is not None:
                     os.close(old['master_fd'])
             except Exception:
                 pass
+            logger.info(f"[terminal] old PTY cleaned up for session={session_id}")
 
-    # Use PTY mode for WebUI server local node only (lxc-207 / local)
-    # Use remote exec mode for API Server 'default' node and all other remote nodes
     if node_id in ('local', 'lxc-207'):
         logger.info(f"[terminal] using PTY mode for local node={node_id}")
         return await _terminal_websocket_api_server(request, ws, key, session_id, initial_cwd)
@@ -896,6 +915,7 @@ async def _terminal_websocket_api_server(request, ws, key, session_id, initial_c
     env = os.environ.copy()
     if initial_cwd:
         env['PWD'] = initial_cwd
+    env['TERM'] = 'xterm-256color'
 
     try:
         proc = await asyncio.create_subprocess_exec(
@@ -1009,7 +1029,7 @@ async def _terminal_websocket_remote(request, ws, key, session_id, node_id, init
     try:
         api_ws = await session.ws_connect(
             target_url,
-            autoping=False,
+            autoping=True,
             timeout=aiohttp.ClientTimeout(total=30)
         )
         logger.info(f"[terminal] API Server WS connected for node {node_id}")
@@ -1026,8 +1046,8 @@ async def _terminal_websocket_remote(request, ws, key, session_id, node_id, init
             'master_fd': None, 'node_id': node_id, 'api_ws': api_ws
         }
 
-    # Send initial banner
-    await ws.send_str(f'\x1b[90m[Connected to {node_id} via API Server]\x1b[0m\r\n')
+    # Send initial banner + prompt for remote mode
+    await ws.send_str(f'\x1b[90m[Connected to {node_id} via API Server]\x1b[0m\r\n$ ')
 
     # If initial_cwd provided, send it as first message
     if initial_cwd:
@@ -1044,42 +1064,66 @@ async def _terminal_websocket_remote(request, ws, key, session_id, node_id, init
         try:
             async for msg in ws:
                 if api_ws.closed:
+                    logger.info("[terminal] browser_to_api: api_ws closed, breaking")
                     break
                 if msg.type == web.WSMsgType.TEXT:
                     data = msg.data
+                    logger.info(f"[terminal] browser→api: type=TEXT len={len(data)} data={repr(data[:30])}")
                     if data.startswith('\x01'):
                         # Control message: resize
                         if data.startswith('\x01RESIZE:'):
                             _, size = data.split(':', 1)
                             cols, rows = map(int, size.split(','))
-                            await api_ws.send_str(json.dumps({
-                                "type": "resize",
-                                "cols": cols,
-                                "rows": rows,
-                            }))
+                            if not api_ws.closed:
+                                try:
+                                    await api_ws.send_str(json.dumps({
+                                        "type": "resize",
+                                        "cols": cols,
+                                        "rows": rows,
+                                    }))
+                                    logger.info(f"[terminal] browser→api: resize sent ok")
+                                except Exception as send_err:
+                                    logger.error(f"[terminal] browser→api: resize send failed: {send_err}")
                         continue
                     # Regular input — send as base64-encoded write
-                    await api_ws.send_str(json.dumps({
-                        "type": "input",
-                        "data": base64.b64encode(data.encode('utf-8')).decode('ascii'),
-                    }))
+                    if not api_ws.closed:
+                        try:
+                            payload = json.dumps({
+                                "type": "input",
+                                "data": base64.b64encode(data.encode('utf-8')).decode('ascii'),
+                            })
+                            await api_ws.send_str(payload)
+                            logger.info(f"[terminal] browser→api: input sent ok, len={len(data)}")
+                        except Exception as send_err:
+                            logger.error(f"[terminal] browser→api: input send failed: {send_err}")
                 elif msg.type == web.WSMsgType.BINARY:
-                    await api_ws.send_str(json.dumps({
-                        "type": "input",
-                        "data": base64.b64encode(msg.data).decode('ascii'),
-                    }))
+                    logger.info(f"[terminal] browser→api: type=BINARY len={len(msg.data)}")
+                    if not api_ws.closed:
+                        try:
+                            await api_ws.send_str(json.dumps({
+                                "type": "input",
+                                "data": base64.b64encode(msg.data).decode('ascii'),
+                            }))
+                            logger.info(f"[terminal] browser→api: binary input sent ok")
+                        except Exception as send_err:
+                            logger.error(f"[terminal] browser→api: binary input send failed: {send_err}")
                 elif msg.type == web.WSMsgType.CLOSE:
+                    logger.info("[terminal] browser→api: WS CLOSE received, breaking")
                     break
         except Exception as e:
-            logger.debug(f"[terminal] browser_to_api error: {e}")
+            logger.error(f"[terminal] browser_to_api error: {e}", exc_info=True)
 
     async def api_to_browser():
         """Forward API Server WebSocket messages to browser."""
+        logger.info(f"[terminal] api_to_browser: starting to listen for messages")
         try:
             async for msg in api_ws:
+                logger.info(f"[terminal] api_to_browser: received msg type={msg.type}")
                 if ws.closed:
+                    logger.info("[terminal] api_to_browser: ws closed, breaking")
                     break
                 if msg.type == aiohttp.WSMsgType.TEXT:
+                    logger.info(f"[terminal] api→browser: type=TEXT data={repr(msg.data[:200])}")
                     try:
                         data = json.loads(msg.data)
                         msg_type = data.get("type")
@@ -1088,30 +1132,43 @@ async def _terminal_websocket_remote(request, ws, key, session_id, node_id, init
                             output_b64 = data.get("data", "")
                             try:
                                 output = base64.b64decode(output_b64).decode('utf-8', errors='replace')
-                                await ws.send_str(output)
-                            except Exception:
+                                logger.info(f"[terminal] api→browser: output len={len(output)}")
+                                if not ws.closed:
+                                    await ws.send_str(output)
+                                    logger.info(f"[terminal] api→browser: forwarded output ok")
+                            except Exception as exc:
+                                logger.warning(f"[terminal] api→browser: output decode error: {exc}")
                                 pass
                         elif msg_type == "close":
-                            await ws.send_str('\r\n\x1b[90m[Connection closed]\x1b[0m\r\n')
+                            if not ws.closed:
+                                await ws.send_str('\r\n\x1b[90m[Connection closed]\x1b[0m\r\n')
                             break
                         elif msg_type == "error":
                             error = data.get("error", "Unknown error")
-                            await ws.send_str(f'\x1b[91m[Error: {error}]\x1b[0m\r\n')
+                            if not ws.closed:
+                                await ws.send_str(f'\x1b[91m[Error: {error}]\x1b[0m\r\n')
                             break
                         elif msg_type == "pong":
                             pass
+                        else:
+                            logger.info(f"[terminal] api→browser: unhandled msg_type={msg_type}")
                     except json.JSONDecodeError:
                         # Not JSON — send raw
-                        await ws.send_str(msg.data)
+                        logger.info(f"[terminal] api→browser: raw text, forwarding")
+                        if not ws.closed:
+                            await ws.send_str(msg.data)
                 elif msg.type == aiohttp.WSMsgType.BINARY:
-                    await ws.send_bytes(msg.data)
+                    logger.info(f"[terminal] api→browser: type=BINARY len={len(msg.data)}")
+                    if not ws.closed:
+                        await ws.send_bytes(msg.data)
                 elif msg.type == aiohttp.WSMsgType.CLOSE:
+                    logger.info(f"[terminal] api→browser: CLOSE received")
                     break
         except Exception as e:
-            logger.debug(f"[terminal] api_to_browser error: {e}")
+            logger.error(f"[terminal] api_to_browser error: {e}", exc_info=True)
 
     try:
-        await asyncio.gather(browser_to_api(), api_to_browser())
+        await asyncio.gather(browser_to_api(), api_to_browser(), return_exceptions=True)
     except Exception:
         pass
     finally:

@@ -716,12 +716,6 @@ document.addEventListener('DOMContentLoaded', async function() {
         clearTerminal();
       });
     }
-    const terminalNewTabBtn = document.getElementById('terminal-new-tab-btn');
-    if (terminalNewTabBtn) {
-      terminalNewTabBtn.addEventListener('click', () => {
-        newTerminalTab();
-      });
-    }
     // Initialize terminal resize
     if (typeof initTerminalResize === 'function') {
       initTerminalResize();
