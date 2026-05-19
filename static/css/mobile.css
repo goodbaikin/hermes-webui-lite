@@ -59,7 +59,7 @@
 }
 
 /* Landscape iPad: sidebar should be push, not overlay */
-@media (min-width: 769px) and (max-width: 1024px) and (orientation: landscape) {
+@media (min-device-pixel-ratio: 2) and (min-width: 769px) and (max-width: 1024px) and (orientation: landscape) {
   #sidebar {
     position: relative;
     transform: none !important;
