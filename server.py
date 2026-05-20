@@ -905,7 +905,7 @@ async def terminal_websocket(request):
         return await _terminal_websocket_api_server(request, ws, key, session_id, initial_cwd)
     else:
         logger.info(f"[terminal] using remote exec mode for node={node_id}")
-        return await _terminal_websocket_remote(request, ws, key, session_id, node_id, initial_cwd)
+        return await _terminal_websocket_remote(request, ws, key, session_id, node_id, initial_cwd, profile_name)
 
 
 async def _terminal_websocket_api_server(request, ws, key, session_id, initial_cwd=None):
@@ -1009,7 +1009,7 @@ async def _terminal_websocket_api_server(request, ws, key, session_id, initial_c
     return ws
 
 
-async def _terminal_websocket_remote(request, ws, key, session_id, node_id, initial_cwd=None):
+async def _terminal_websocket_remote(request, ws, key, session_id, node_id, initial_cwd=None, profile_name=None):
     """Remote node terminal — bidirectional WebSocket streaming to API Server.
 
     Connects to API Server's /ws/nodes/{node_id}/terminal and proxies
@@ -1020,8 +1020,10 @@ async def _terminal_websocket_remote(request, ws, key, session_id, node_id, init
     # Build API Server WebSocket URL
     api_ws_url = HERMES_API_URL.replace("http://", "ws://").replace("https://", "wss://")
     target_url = f"{api_ws_url}/ws/nodes/{node_id}/terminal?token={_api_key}"
+    if profile_name:
+        target_url += f"&profile={profile_name}"
 
-    logger.info(f"[terminal] connecting to API Server WS: {api_ws_url}/ws/nodes/{node_id}/terminal")
+    logger.info(f"[terminal] connecting to API Server WS: {api_ws_url}/ws/nodes/{node_id}/terminal (profile={profile_name})")
 
     session = await _get_client_session()
     api_ws = None
@@ -1046,18 +1048,8 @@ async def _terminal_websocket_remote(request, ws, key, session_id, node_id, init
             'master_fd': None, 'node_id': node_id, 'api_ws': api_ws
         }
 
-    # Send initial banner + prompt for remote mode
-    await ws.send_str(f'\x1b[90m[Connected to {node_id} via API Server]\x1b[0m\r\n$ ')
-
-    # If initial_cwd provided, send it as first message
-    if initial_cwd:
-        try:
-            await api_ws.send_str(json.dumps({
-                "type": "input",
-                "data": base64.b64encode(f"cd {initial_cwd}\n".encode('utf-8')).decode('ascii'),
-            }))
-        except Exception as e:
-            logger.debug(f"[terminal] failed to send initial cwd: {e}")
+    # Send initial banner for remote mode (no prompt — wait for PTY to send real prompt)
+    await ws.send_str(f'\x1b[90m[Connected to {node_id} via API Server]\x1b[0m\r\n')
 
     async def browser_to_api():
         """Forward browser WebSocket messages to API Server."""

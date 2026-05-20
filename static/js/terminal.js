@@ -126,7 +126,7 @@ async function toggleTerminal() {
   _term.writeln('\x1b[90m[Closing old terminal...]\x1b[0m');
 
   // Wait for server-side PTY cleanup to complete (avoid API Server race)
-  await new Promise(r => setTimeout(r, 200));
+  await new Promise(r => setTimeout(r, 500));
 
   _term.clear();
 
@@ -249,7 +249,12 @@ function _connect() {
   ws.onopen = () => {
     if (_ws !== ws) return; // stale connection
     if (_term) _term.writeln('\x1b[90m[Connected]\x1b[0m');
-    _sendResize();
+    // Delay resize to ensure server-side PTY is ready
+    setTimeout(() => {
+      if (_ws === ws && _ws.readyState === WebSocket.OPEN) {
+        _sendResize();
+      }
+    }, 100);
   };
 
   ws.onmessage = (ev) => {
