@@ -21,6 +21,19 @@
   #sidebar.open ~ #main {
     margin-left: 260px;
   }
+
+  /* Landing view push on mobile/tablet */
+  #landing-view {
+    left: 0;
+    width: 100%;
+    right: 0;
+    transition: left 0.3s ease, width 0.3s ease;
+  }
+  #sidebar.open ~ #main #landing-view {
+    left: 260px;
+    width: calc(100% - 260px);
+    right: auto;
+  }
 }
 
 @media (max-width: 768px) {

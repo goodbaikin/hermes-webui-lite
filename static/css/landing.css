@@ -126,14 +126,15 @@
   justify-content: center;
   z-index: 5;
   background: transparent;
-  transition: left 0.3s ease;
+  transition: left 0.3s ease, width 0.3s ease;
 }
 
-/* Desktop: landing-view shifts right when sidebar is open */
+/* Desktop: landing-view shifts right when sidebar is open (push layout) */
 @media (min-width: 1025px) {
-  #sidebar.open ~ #main #landing-view,
-  #sidebar.open ~ #landing-view {
+  #sidebar.open ~ #main #landing-view {
     left: 260px;
+    width: calc(100% - 260px);
+    right: auto;
   }
 }
 #landing-view .landing-title {
