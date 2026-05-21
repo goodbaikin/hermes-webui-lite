@@ -615,6 +615,28 @@ document.addEventListener('DOMContentLoaded', async function() {
           }
         }, 200);
       });
+
+      // Copy button delegation — safe, no inline JS
+      chatMessages.addEventListener('click', function(e) {
+        const btn = e.target.closest('.copy-btn');
+        if (!btn) return;
+        const wrap = btn.closest('.message-wrap.assistant');
+        if (!wrap) return;
+        const accumulator = wrap.querySelector('.text-accumulator');
+        const text = accumulator ? accumulator.textContent : '';
+        if (!text) return;
+        navigator.clipboard.writeText(text).then(function() {
+          const orig = btn.innerHTML;
+          btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#7dd3a5" stroke-width="2"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+          btn.classList.add('copied');
+          setTimeout(function() {
+            btn.innerHTML = orig;
+            btn.classList.remove('copied');
+          }, 1500);
+        }).catch(function(err) {
+          console.error('Copy failed:', err);
+        });
+      });
     }
 
     window.addEventListener('beforeunload', function(e) {

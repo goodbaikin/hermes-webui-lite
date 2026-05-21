@@ -44,7 +44,10 @@ def _get_git_hash():
         # Fallback: use timestamp for cache busting when git fails
         return str(int(time.time()))
 
-_BUILD_VERSION = _get_git_hash() + '-termfix17'
+def _get_build_version():
+    """Dynamic version for cache busting — reads .version_override on every call."""
+    return _get_git_hash() + '-termfix18'
+
 _BUILD_TIME = datetime.now().isoformat()
 
 # ============================================================================
@@ -1232,7 +1235,7 @@ async def index(request):
         return web.Response(status=404, text="index.html not found")
     content = index_path.read_text(encoding="utf-8")
     # Inject build metadata and replace version placeholder
-    content = content.replace('{{VERSION}}', _BUILD_VERSION)
+    content = content.replace('{{VERSION}}', _get_build_version())
     meta_tag = '<meta name="build-time" content="' + _BUILD_TIME + '">'
     content = content.replace("</head>", meta_tag + "\n</head>")
     return web.Response(

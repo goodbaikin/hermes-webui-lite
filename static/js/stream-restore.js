@@ -88,6 +88,28 @@ export function restoreStreamingDOM(chatEl, streamState) {
     }
   }
 
+  // Track which tool cards have been consumed to avoid matching the same card twice
+  const _usedToolCardIdx = new Set();
+
+  function findToolCard(item) {
+    if (!streamState.tool_cards || !streamState.tool_cards.length) return null;
+    // Prefer tool_call_id match when available
+    if (item.tool_call_id) {
+      const idx = streamState.tool_cards.findIndex(t => t.tool_call_id === item.tool_call_id);
+      if (idx !== -1) return streamState.tool_cards[idx];
+    }
+    // Fallback: match by tool_name, skipping already-used cards
+    const idx = streamState.tool_cards.findIndex(t =>
+      t.tool_name === item.tool_name && !_usedToolCardIdx.has(idx)
+    );
+    if (idx !== -1) {
+      _usedToolCardIdx.add(idx);
+      return streamState.tool_cards[idx];
+    }
+    // Last resort: any matching tool_name
+    return streamState.tool_cards.find(t => t.tool_name === item.tool_name) || null;
+  }
+
   if (streamState.stream_items && streamState.stream_items.length) {
     for (const item of streamState.stream_items) {
       if (item.type === 'text') {
@@ -95,18 +117,14 @@ export function restoreStreamingDOM(chatEl, streamState) {
       } else if (item.type === 'tool') {
         if (item.event === 'started') {
           flushText();
-          const tc = streamState.tool_cards?.find(t =>
-            t.tool_call_id === item.tool_call_id || t.tool_name === item.tool_name
-          );
+          const tc = findToolCard(item);
           if (tc && tc.tool_name) {
             appendToolBlock(contentEl, tc.tool_name, tc.preview, tc.args, tc.tool_call_id);
           } else if (item.tool_name) {
             appendToolBlock(contentEl, item.tool_name, '', {}, item.tool_call_id);
           }
         } else if (item.event === 'completed') {
-          const tc = streamState.tool_cards?.find(t =>
-            t.tool_call_id === item.tool_call_id || t.tool_name === item.tool_name
-          );
+          const tc = findToolCard(item);
           const card = findRunningToolCard(contentEl, item.tool_name, item.tool_call_id);
           if (card && tc) completeToolCard(card, tc.result_preview || '');
         }

@@ -58,6 +58,41 @@
   white-space: pre-wrap;
   word-break: break-word;
   min-width: 0;
+  position: relative;
+}
+
+/* Copy button */
+.copy-btn {
+  display: block;
+  margin-top: 6px;
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 4px;
+  opacity: 0;
+  transition: opacity 0.15s, background 0.15s;
+  line-height: 1;
+}
+
+.message-wrap.assistant:hover .copy-btn {
+  opacity: 1;
+}
+
+.copy-btn:hover {
+  background: rgba(255,255,255,0.08);
+  color: var(--text);
+}
+
+.copy-btn.copied {
+  opacity: 1 !important;
+}
+
+@media (hover: none) {
+  .copy-btn {
+    opacity: 0.5;
+  }
 }
 
 .message .content pre {
