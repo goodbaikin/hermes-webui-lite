@@ -19,6 +19,9 @@ export async function resumeInit() {
   const activeSessionId = location.hash.substring(1) || localStorage.getItem('activeSessionId');
   if (!activeSessionId) return;
 
+  // 既にこのセッションのストリーミングが復元済みなら何もしない
+  if (state.streamingSessions.has(activeSessionId)) return;
+
   // サーバー側のストリーミング状態を確認
   try {
     const streamState = await api('GET', '/sessions/' + activeSessionId + '/stream-state');

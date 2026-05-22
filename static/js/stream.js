@@ -159,7 +159,7 @@ class StreamClient {
     }
 
     // Deduplicate by offset — skip if we've already seen this event
-    if (offset !== undefined) {
+    if (offset !== undefined && offset !== null) {
       if (this._seenOffsets.has(offset)) {
         return;
       }

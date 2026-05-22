@@ -50,10 +50,11 @@ async function _pollServerState() {
     // Mismatch: server says streaming but client doesn't → resume
     if (serverStreaming && !clientStreaming) {
       window._clientOnlyStreamingStart = null;
-      const msgId = serverState.msg_id || 'msg-sync-' + Date.now();
       const chatEl = $('chat-messages');
+      let msgId = serverState.msg_id;
       if (chatEl) {
-        restoreStreamingDOM(chatEl, serverState);
+        const restored = restoreStreamingDOM(chatEl, serverState);
+        msgId = restored.msgId || msgId || 'msg-sync-' + Date.now();
       }
       state.dispatch({ type: 'STREAMING_START', payload: { sessionId: activeSessionId, msgId } });
       const lastOffset = serverState.last_offset || 0;
@@ -451,6 +452,11 @@ document.addEventListener('DOMContentLoaded', async function() {
       } catch (e) {
         // Ignore
       }
+    }
+
+    // サーバー復元後、フォールバック復元を試行（localStorageからの復元など）
+    if (typeof resumeInit === 'function') {
+      await resumeInit();
     }
 
     // Initialize model picker after session loading (sequential to avoid connection stall)

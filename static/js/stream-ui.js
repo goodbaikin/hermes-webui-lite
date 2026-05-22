@@ -89,8 +89,16 @@ export function deactivateTextBlock(contentEl) {
 export function appendToolBlock(contentEl, toolName, preview, args, toolCallId) {
   if (!toolName || !toolName.trim()) return null;
   if (!preview || !preview.trim()) return null;  // previewが空ならカードを作らない
-  deactivateTextBlock(contentEl);
+
   const area = getStreamArea(contentEl);
+
+  // 重複防止: 同じ tool_call_id の running カードが既に存在すればスキップ
+  if (toolCallId) {
+    const existing = area.querySelector('.tool-card.running[data-tool-call-id="' + CSS.escape(toolCallId) + '"]');
+    if (existing) return existing;
+  }
+
+  deactivateTextBlock(contentEl);
 
   // FaceTickerをツールモードに切り替え（ランダムピック）
   const ticker = area.querySelector('.face-ticker');

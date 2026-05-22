@@ -1,7 +1,7 @@
 // ============================================================================
 // STREAM-RESTORE — ストリーミング状態からDOMを復元する共通ヘルパー
 // ============================================================================
-import { appendToolBlock, findRunningToolCard, completeToolCard } from 'stream-ui';
+import { appendToolBlock, findRunningToolCard, completeToolCard, resetToolHud } from 'stream-ui';
 import { renderMessage } from 'messages';
 import { escapeHtml, formatMarkdown } from 'utils';
 
@@ -31,46 +31,46 @@ export function createTextBlock(text) {
  */
 export function restoreStreamingDOM(chatEl, streamState) {
   // 1. Render user message ONLY if not already present in DOM
-  // (sendMessage already adds user message to DOM before calling this)
   if (streamState.user_message) {
     const userText = streamState.user_message;
+    const snippet = userText.substring(0, Math.min(userText.length, 50));
     const existingUser = Array.from(chatEl.querySelectorAll('.message-wrap.user')).find(
-      el => el.textContent.includes(userText.substring(0, 50))
+      el => el.textContent.includes(snippet)
     );
-    // Also check if the last message in msgs (which we just rendered) is the same user message
-    const lastRenderedUser = chatEl.querySelector('.message-wrap.user:last-child');
-    const isAlreadyRendered = lastRenderedUser && lastRenderedUser.textContent.includes(userText.substring(0, 50));
-    if (!existingUser && !isAlreadyRendered) {
+    if (!existingUser) {
       const userHtml = renderMessage({ role: 'user', content: streamState.user_message });
       chatEl.insertAdjacentHTML('beforeend', userHtml);
     }
   }
 
-  // 2. Create assistant placeholder — but only if no streaming assistant already exists
+  // 2. Create assistant placeholder — reuse existing if present, but rebuild content
   const existingStreaming = chatEl.querySelector('.message-wrap.assistant[data-streaming="true"]');
   let msgId, contentElId;
   if (existingStreaming) {
-    // Reuse existing streaming placeholder
     msgId = existingStreaming.id;
     contentElId = msgId + '-content';
     const existingContent = document.getElementById(contentElId);
     if (existingContent) {
-      // Just return existing — don't rebuild
-      return { msgId, contentElId };
+      // Clear existing stream-area to rebuild from server state (avoid stale content)
+      const area = existingContent.querySelector('.stream-area');
+      if (area) {
+        area.innerHTML = '<div class="face-ticker"><span class="face-glyph">⚕</span><span class="face-verb">thinking…</span></div>';
+        resetToolHud();
+      }
     }
+  } else {
+    msgId = 'msg-' + Date.now();
+    contentElId = msgId + '-content';
+    chatEl.insertAdjacentHTML('beforeend',
+      '<div class="message-wrap assistant" id="' + msgId + '" data-streaming="true">' +
+        '<div class="message assistant"><div class="prompt-glyph">┊</div>' +
+        '<div class="content" id="' + contentElId + '" data-streaming="true">' +
+          '<div class="stream-area">' +
+            '<div class="face-ticker"><span class="face-glyph">⚕</span><span class="face-verb">thinking…</span></div>' +
+          '</div>' +
+        '</div></div></div>'
+    );
   }
-
-  msgId = 'msg-' + Date.now();
-  contentElId = msgId + '-content';
-  chatEl.insertAdjacentHTML('beforeend',
-    '<div class="message-wrap assistant" id="' + msgId + '" data-streaming="true">' +
-      '<div class="message assistant"><div class="prompt-glyph">┊</div>' +
-      '<div class="content" id="' + contentElId + '" data-streaming="true">' +
-        '<div class="stream-area">' +
-          '<div class="face-ticker"><span class="face-glyph">⚕</span><span class="face-verb">thinking…</span></div>' +
-        '</div>' +
-      '</div></div></div>'
-  );
 
   const contentEl = document.getElementById(contentElId);
   if (!contentEl) return { msgId, contentElId };
@@ -96,18 +96,20 @@ export function restoreStreamingDOM(chatEl, streamState) {
     // Prefer tool_call_id match when available
     if (item.tool_call_id) {
       const idx = streamState.tool_cards.findIndex(t => t.tool_call_id === item.tool_call_id);
-      if (idx !== -1) return streamState.tool_cards[idx];
+      if (idx !== -1) {
+        _usedToolCardIdx.add(idx);
+        return streamState.tool_cards[idx];
+      }
     }
     // Fallback: match by tool_name, skipping already-used cards
-    const idx = streamState.tool_cards.findIndex(t =>
-      t.tool_name === item.tool_name && !_usedToolCardIdx.has(idx)
+    const idx = streamState.tool_cards.findIndex((t, i) =>
+      t.tool_name === item.tool_name && !_usedToolCardIdx.has(i)
     );
     if (idx !== -1) {
       _usedToolCardIdx.add(idx);
       return streamState.tool_cards[idx];
     }
-    // Last resort: any matching tool_name
-    return streamState.tool_cards.find(t => t.tool_name === item.tool_name) || null;
+    return null;
   }
 
   if (streamState.stream_items && streamState.stream_items.length) {
@@ -162,9 +164,10 @@ export function restoreStreamingDOM(chatEl, streamState) {
     if (!last.querySelector('.text-accumulator')) {
       const visible = last.querySelector('.text-visible');
       const text = visible ? visible.textContent : '';
+      const html = visible ? visible.innerHTML : '';
       last.innerHTML =
         '<span class="text-accumulator" style="display:none">' + escapeHtml(text) + '</span>' +
-        '<div class="text-visible">' + visible.innerHTML + '</div>';
+        '<div class="text-visible">' + html + '</div>';
     }
   }
 
