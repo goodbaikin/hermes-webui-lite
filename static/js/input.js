@@ -341,7 +341,7 @@ async function _sendMessageImpl() {
   // --- 1. Create session if needed ---
   if (!state.activeSessionId) {
     try {
-      const profile = state.currentProfile;
+      const profile = getCurrentProfile();
       const payload = { source: 'webui' };
       if (profile) payload.profile = profile;
       const data = await api('POST', '/sessions', payload);

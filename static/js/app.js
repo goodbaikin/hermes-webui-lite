@@ -303,6 +303,8 @@ document.addEventListener('session-deleted', (e) => {
 
 document.addEventListener('show-landing', () => {
   showLandingView();
+  // Reset landing loading overlay
+  setLandingLoading(false);
   // Restore landing draft
   const landingInput = document.getElementById('landing-input');
   if (landingInput && typeof storage !== 'undefined') {

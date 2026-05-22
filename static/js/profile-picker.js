@@ -102,5 +102,5 @@ function close() {
 }
 
 export function getCurrentProfile() {
-  return state.currentProfile || '';
+  return state.currentProfile || 'default';
 }
