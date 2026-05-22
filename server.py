@@ -859,49 +859,73 @@ async def terminal_websocket(request):
 
     logger.info(f"[terminal] profile={profile_name} node_id={node_id} cwd={initial_cwd}")
 
-    # Kill any existing terminal for this session — always enforce 1 PTY per session
+    # Check if existing terminal needs replacement (workspace/profile/node changed)
+    need_new_terminal = True
     async with _terminal_lock:
-        old = _terminal_processes.pop(key, None)
+        old = _terminal_processes.get(key)
         if old:
-            logger.info(f"[terminal] killing existing PTY for session={session_id}")
-            # Cancel forwarding task first (local PTY mode)
-            try:
-                if old.get('task'):
-                    old['task'].cancel()
-                    try:
-                        await old['task']
-                    except asyncio.CancelledError:
-                        pass
-            except Exception:
-                pass
-            # Close API Server WS first (remote mode) so API Server kills the PTY
-            try:
-                if old.get('api_ws') and not old['api_ws'].closed:
-                    await old['api_ws'].close()
-            except Exception:
-                pass
-            # Give API Server time to clean up the PTY before accepting new connection
-            await asyncio.sleep(0.3)
-            # Close browser WS
-            try:
-                if old.get('ws') and not old['ws'].closed:
-                    await old['ws'].close()
-            except Exception:
-                pass
-            # Kill local bash process
-            try:
-                if old.get('proc'):
-                    old['proc'].kill()
-                    await old['proc'].wait()
-            except Exception:
-                pass
-            # Close master FD
-            try:
-                if old.get('master_fd') is not None:
-                    os.close(old['master_fd'])
-            except Exception:
-                pass
-            logger.info(f"[terminal] old PTY cleaned up for session={session_id}")
+            old_node = old.get('node_id', 'local')
+            old_profile = old.get('profile_name', 'default')
+            old_cwd = old.get('initial_cwd')
+            if old_node == node_id and old_profile == profile_name and old_cwd == initial_cwd:
+                # Same target — keep existing terminal, just swap the browser WebSocket
+                need_new_terminal = False
+                logger.info(f"[terminal] reusing existing PTY for session={session_id} node={node_id} profile={profile_name}")
+            else:
+                # Target changed — must kill old terminal and create new one
+                logger.info(f"[terminal] workspace changed: old={old_profile}/{old_node}/{old_cwd} -> new={profile_name}/{node_id}/{initial_cwd}, killing old PTY")
+
+    if need_new_terminal and old:
+        # Cancel forwarding task first (local PTY mode)
+        try:
+            if old.get('task'):
+                old['task'].cancel()
+                try:
+                    await old['task']
+                except asyncio.CancelledError:
+                    pass
+        except Exception:
+            pass
+        # Close API Server WS first (remote mode) so API Server kills the PTY
+        try:
+            if old.get('api_ws') and not old['api_ws'].closed:
+                await old['api_ws'].close()
+        except Exception:
+            pass
+        # Give API Server time to clean up the PTY before accepting new connection
+        await asyncio.sleep(0.3)
+        # Close browser WS
+        try:
+            if old.get('ws') and not old['ws'].closed:
+                await old['ws'].close()
+        except Exception:
+            pass
+        # Kill local bash process
+        try:
+            if old.get('proc'):
+                old['proc'].kill()
+                await old['proc'].wait()
+        except Exception:
+            pass
+        # Close master FD
+        try:
+            if old.get('master_fd') is not None:
+                os.close(old['master_fd'])
+        except Exception:
+            pass
+        async with _terminal_lock:
+            _terminal_processes.pop(key, None)
+        logger.info(f"[terminal] old PTY cleaned up for session={session_id}")
+
+    if not need_new_terminal:
+        # Just swap the WebSocket in the existing terminal entry
+        async with _terminal_lock:
+            _terminal_processes[key]['ws'] = ws
+        # For local PTY: forward messages from new browser WS to existing PTY
+        if node_id in ('local', 'lxc-207', 'default'):
+            return await _terminal_websocket_reuse_local(request, ws, key, session_id)
+        else:
+            return await _terminal_websocket_reuse_remote(request, ws, key, session_id, node_id, profile_name)
 
     if node_id in ('local', 'lxc-207'):
         logger.info(f"[terminal] using PTY mode for local node={node_id}")
@@ -959,7 +983,10 @@ async def _terminal_websocket_api_server(request, ws, key, session_id, initial_c
     task = asyncio.create_task(pty_to_ws())
 
     async with _terminal_lock:
-        _terminal_processes[key] = {'proc': proc, 'ws': ws, 'task': task, 'master_fd': master_fd}
+        _terminal_processes[key] = {
+            'proc': proc, 'ws': ws, 'task': task, 'master_fd': master_fd,
+            'node_id': 'local', 'profile_name': 'default', 'initial_cwd': initial_cwd
+        }
 
     try:
         async for msg in ws:
@@ -1012,6 +1039,210 @@ async def _terminal_websocket_api_server(request, ws, key, session_id, initial_c
     return ws
 
 
+async def _terminal_websocket_reuse_local(request, ws, key, session_id):
+    """Reuse existing local PTY — just forward new browser WS messages to it."""
+    async with _terminal_lock:
+        entry = _terminal_processes.get(key)
+        if not entry:
+            logger.error(f"[terminal] reuse_local: no entry for {key}")
+            await ws.close()
+            return ws
+        master_fd = entry.get('master_fd')
+        proc = entry.get('proc')
+
+    if master_fd is None or proc is None:
+        logger.error(f"[terminal] reuse_local: missing fd or proc for {key}")
+        await ws.close()
+        return ws
+
+    try:
+        async for msg in ws:
+            if msg.type == web.WSMsgType.TEXT:
+                data = msg.data
+                if data.startswith('\x01'):
+                    if data.startswith('\x01RESIZE:'):
+                        _, size = data.split(':', 1)
+                        cols, rows = map(int, size.split(','))
+                        try:
+                            size_struct = struct.pack('HHHH', rows, cols, 0, 0)
+                            fcntl.ioctl(master_fd, termios.TIOCSWINSZ, size_struct)
+                        except Exception:
+                            pass
+                else:
+                    try:
+                        os.write(master_fd, data.encode('utf-8'))
+                    except (BrokenPipeError, OSError):
+                        break
+            elif msg.type == web.WSMsgType.BINARY:
+                try:
+                    os.write(master_fd, msg.data)
+                except Exception:
+                    pass
+            elif msg.type == web.WSMsgType.CLOSE:
+                break
+    except Exception:
+        pass
+    finally:
+        # Only remove from _terminal_processes if this ws is still the current one
+        async with _terminal_lock:
+            current = _terminal_processes.get(key)
+            if current and current.get('ws') is ws:
+                _terminal_processes.pop(key, None)
+        if proc:
+            try:
+                proc.kill()
+                await proc.wait()
+            except Exception:
+                pass
+        if master_fd is not None:
+            try:
+                os.close(master_fd)
+            except Exception:
+                pass
+        if not ws.closed:
+            try:
+                await ws.close()
+            except Exception:
+                pass
+    return ws
+
+
+async def _terminal_websocket_reuse_remote(request, ws, key, session_id, node_id, profile_name):
+    """Reuse existing remote terminal — just swap browser WS and proxy messages."""
+    import base64
+
+    async with _terminal_lock:
+        entry = _terminal_processes.get(key)
+        if not entry:
+            logger.error(f"[terminal] reuse_remote: no entry for {key}")
+            await ws.close()
+            return ws
+        api_ws = entry.get('api_ws')
+
+    if api_ws is None or api_ws.closed:
+        logger.error(f"[terminal] reuse_remote: api_ws closed for {key}, reconnecting...")
+        # Fallback: create new remote connection
+        api_ws_url = HERMES_API_URL.replace("http://", "ws://").replace("https://", "wss://")
+        target_url = f"{api_ws_url}/ws/nodes/{node_id}/terminal?token={_api_key}"
+        if profile_name:
+            target_url += f"&profile={profile_name}"
+        session = await _get_client_session()
+        try:
+            api_ws = await session.ws_connect(
+                target_url,
+                autoping=True,
+                timeout=aiohttp.ClientTimeout(total=30)
+            )
+            async with _terminal_lock:
+                if key in _terminal_processes:
+                    _terminal_processes[key]['api_ws'] = api_ws
+        except Exception as e:
+            logger.error(f"[terminal] reuse_remote: reconnect failed: {e}")
+            await ws.close()
+            return ws
+
+    async def browser_to_api():
+        try:
+            async for msg in ws:
+                if api_ws.closed:
+                    break
+                if msg.type == web.WSMsgType.TEXT:
+                    data = msg.data
+                    if data.startswith('\x01'):
+                        if data.startswith('\x01RESIZE:'):
+                            _, size = data.split(':', 1)
+                            cols, rows = map(int, size.split(','))
+                            if not api_ws.closed:
+                                try:
+                                    await api_ws.send_str(json.dumps({
+                                        "type": "resize",
+                                        "cols": cols,
+                                        "rows": rows,
+                                    }))
+                                except Exception:
+                                    pass
+                        continue
+                    if not api_ws.closed:
+                        try:
+                            await api_ws.send_str(json.dumps({
+                                "type": "input",
+                                "data": base64.b64encode(data.encode('utf-8')).decode('ascii'),
+                            }))
+                        except Exception:
+                            pass
+                elif msg.type == web.WSMsgType.BINARY:
+                    if not api_ws.closed:
+                        try:
+                            await api_ws.send_str(json.dumps({
+                                "type": "input",
+                                "data": base64.b64encode(msg.data).decode('ascii'),
+                            }))
+                        except Exception:
+                            pass
+                elif msg.type == web.WSMsgType.CLOSE:
+                    break
+        except Exception:
+            pass
+
+    async def api_to_browser():
+        try:
+            async for msg in api_ws:
+                if ws.closed:
+                    break
+                if msg.type == aiohttp.WSMsgType.TEXT:
+                    try:
+                        data = json.loads(msg.data)
+                        msg_type = data.get("type")
+                        if msg_type == "output":
+                            output_b64 = data.get("data", "")
+                            try:
+                                output = base64.b64decode(output_b64).decode('utf-8', errors='replace')
+                                if not ws.closed:
+                                    await ws.send_str(output)
+                            except Exception:
+                                pass
+                        elif msg_type == "close":
+                            if not ws.closed:
+                                await ws.send_str('\r\n\x1b[90m[Connection closed]\x1b[0m\r\n')
+                            break
+                        elif msg_type == "error":
+                            error = data.get("error", "Unknown error")
+                            if not ws.closed:
+                                await ws.send_str(f'\x1b[91m[Error: {error}]\x1b[0m\r\n')
+                            break
+                    except json.JSONDecodeError:
+                        if not ws.closed:
+                            await ws.send_str(msg.data)
+                elif msg.type == aiohttp.WSMsgType.BINARY:
+                    if not ws.closed:
+                        await ws.send_bytes(msg.data)
+                elif msg.type == aiohttp.WSMsgType.CLOSE:
+                    break
+        except Exception:
+            pass
+
+    try:
+        await asyncio.gather(browser_to_api(), api_to_browser(), return_exceptions=True)
+    except Exception:
+        pass
+    finally:
+        if api_ws and not api_ws.closed:
+            try:
+                await api_ws.close()
+            except Exception:
+                pass
+        async with _terminal_lock:
+            current = _terminal_processes.get(key)
+            if current and current.get('ws') is ws:
+                _terminal_processes.pop(key, None)
+        if not ws.closed:
+            try:
+                await ws.close()
+            except Exception:
+                pass
+    return ws
+
+
 async def _terminal_websocket_remote(request, ws, key, session_id, node_id, initial_cwd=None, profile_name=None):
     """Remote node terminal — bidirectional WebSocket streaming to API Server.
 
@@ -1048,7 +1279,8 @@ async def _terminal_websocket_remote(request, ws, key, session_id, node_id, init
     async with _terminal_lock:
         _terminal_processes[key] = {
             'proc': None, 'ws': ws, 'task': None,
-            'master_fd': None, 'node_id': node_id, 'api_ws': api_ws
+            'master_fd': None, 'node_id': node_id, 'api_ws': api_ws,
+            'profile_name': profile_name or 'default', 'initial_cwd': initial_cwd
         }
 
     # Send initial banner for remote mode (no prompt — wait for PTY to send real prompt)
