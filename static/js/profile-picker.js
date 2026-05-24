@@ -76,7 +76,7 @@ function updateLabel() {
   const cur = state.currentProfile;
   const label = _btn.querySelector('.pp-trigger-label');
   if (!cur) {
-    label.textContent = 'プロファイル';
+    label.textContent = 'default';
     _btn.classList.remove('active');
   } else {
     const p = _profiles.find(x => (x.id || x.name) === cur);

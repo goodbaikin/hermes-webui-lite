@@ -326,3 +326,223 @@
   border-left-color: var(--accent);
   color: var(--accent);
 }
+
+
+/* SESSION MODEL PICKER — optional per-session model on new chat */
+#landing-session-model-picker-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: rgba(255,255,255,0.03);
+  color: var(--muted);
+  font-size: 11px;
+  font-family: "SF Mono", Monaco, "Cascadia Code", monospace;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+#landing-session-model-picker-trigger:hover,
+#landing-session-model-picker-trigger.open {
+  background: rgba(255,255,255,0.07);
+  border-color: var(--accent);
+}
+
+#landing-session-model-picker-trigger.active {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: rgba(25,195,125,0.08);
+}
+
+#landing-session-model-picker-trigger .smp-trigger-label {
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#landing-session-model-picker-trigger .smp-chevron {
+  transition: transform 0.2s;
+  flex-shrink: 0;
+}
+
+#landing-session-model-picker-trigger.open .smp-chevron {
+  transform: rotate(180deg);
+}
+
+#landing-session-model-picker-dropdown {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 96px;
+  min-width: 240px;
+  max-width: min(520px, calc(100vw - 32px));
+  max-height: 320px;
+  overflow-y: auto;
+  background: var(--sidebar);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+  z-index: 205;
+  display: none;
+  padding: 4px 0;
+}
+
+#landing-session-model-picker-dropdown.open {
+  display: block;
+}
+
+.session-model-option {
+  padding: 7px 12px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  transition: background 0.1s;
+  border-left: 2px solid transparent;
+}
+
+.session-model-option:hover {
+  background: rgba(255,255,255,0.05);
+}
+
+.session-model-option.selected {
+  background: rgba(88,166,255,0.08);
+  border-left-color: var(--accent);
+}
+
+.session-model-name {
+  font-size: 12px;
+  color: var(--text);
+  font-weight: 500;
+}
+
+.session-model-id,
+.session-model-loading {
+  font-size: 10px;
+  color: var(--muted);
+  font-family: "SF Mono", Monaco, monospace;
+  opacity: 0.78;
+  word-break: break-all;
+}
+
+.session-model-loading {
+  padding: 8px 12px;
+}
+
+.session-model-group {
+  padding: 7px 12px 3px;
+  font-size: 10px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  border-top: 1px solid var(--border);
+  margin-top: 4px;
+}
+
+.session-model-providers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 6px 10px 4px;
+}
+
+.session-model-provider {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: rgba(255,255,255,0.03);
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 10px;
+  padding: 4px 8px;
+}
+
+.session-model-provider:hover,
+.session-model-provider.selected {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: rgba(88,166,255,0.08);
+}
+
+@media (max-width: 640px) {
+  #landing-session-model-picker-trigger .smp-trigger-label {
+    max-width: 72px;
+  }
+  #landing-session-model-picker-dropdown {
+    left: 8px;
+    right: 8px;
+    min-width: 0;
+    max-width: none;
+  }
+}
+
+/* Landing context chips: keep execution controls out of the input field. */
+#landing-view .landing-context-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  width: 100%;
+  max-width: 768px;
+  min-width: 300px;
+  min-height: 30px;
+  margin: 2px 0 8px;
+  position: relative;
+}
+
+#landing-view .landing-context-row #landing-profile-picker-trigger,
+#landing-view .landing-context-row #landing-session-model-picker-trigger {
+  border-radius: 999px;
+  padding: 5px 10px;
+  background: rgba(255,255,255,0.025);
+  max-width: min(46vw, 240px);
+}
+
+#landing-view .landing-context-row #landing-profile-picker-trigger .pp-trigger-label,
+#landing-view .landing-context-row #landing-session-model-picker-trigger .smp-trigger-label {
+  max-width: 180px;
+}
+
+#landing-view .landing-context-row #landing-profile-picker-dropdown,
+#landing-view .landing-context-row #landing-session-model-picker-dropdown {
+  top: calc(100% + 6px);
+  bottom: auto;
+  z-index: 260;
+}
+
+#landing-view .landing-context-row #landing-profile-picker-dropdown {
+  left: 0;
+}
+
+#landing-view .landing-context-row #landing-session-model-picker-dropdown {
+  left: 112px;
+}
+
+@media (max-width: 640px) {
+  #landing-view .landing-context-row {
+    gap: 6px;
+    margin-bottom: 6px;
+    min-width: 0;
+  }
+
+  #landing-view .landing-context-row #landing-profile-picker-trigger,
+  #landing-view .landing-context-row #landing-session-model-picker-trigger {
+    padding: 4px 8px;
+    max-width: calc(50vw - 22px);
+  }
+
+  #landing-view .landing-context-row #landing-profile-picker-trigger .pp-trigger-label,
+  #landing-view .landing-context-row #landing-session-model-picker-trigger .smp-trigger-label {
+    max-width: calc(50vw - 62px);
+  }
+
+  #landing-view .landing-context-row #landing-profile-picker-dropdown,
+  #landing-view .landing-context-row #landing-session-model-picker-dropdown {
+    left: 0;
+    right: 0;
+    min-width: 0;
+    max-width: none;
+  }
+}

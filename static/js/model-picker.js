@@ -61,7 +61,11 @@ function groupByProvider(models) {
 }
 
 // Fetch available models from API
-export async function fetchAvailableModels() {
+export async function fetchAvailableModels(provider) {
+  // Provider-specific lookups must use HTTP because the WebSocket get_models
+  // request has no provider parameter.
+  if (provider) return _fetchAvailableModelsHttp(provider);
+
   // Try WebSocket first if connected
   if (typeof streamClient !== 'undefined' && streamClient.ws && streamClient.ws.readyState === WebSocket.OPEN) {
     return new Promise((resolve) => {

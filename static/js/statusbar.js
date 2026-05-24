@@ -1,24 +1,19 @@
 // ============================================================================
 // STATUS BAR — TUI StatusRule 風の下部情報帯
 // ============================================================================
+import { api } from 'api';
+import { state } from 'store';
+
 const CTX_BAR_WIDTH = 10;
 
 let _streamStartTime = null;
 let _streamEndTime = null;
 let _streamTimerId = null;
 let _lastResponseDuration = 0;  // 最後の返答にかかった時間（ms）
-let _sessionStartTime = null;
-let _sessionTimerId = null;
 let _ctxUsed = 0;
 let _ctxMax = 0;
 let _ctxPct = 0;
 let _currentModel = '';
-
-const LS_KEY_SESSION_PREFIX = 'hermes_sessionStart_';
-
-function _getSessionStartKey(sessionId) {
-  return LS_KEY_SESSION_PREFIX + sessionId;
-}
 
 function ctxBar(pct) {
   const p = Math.max(0, Math.min(100, pct || 0));
@@ -44,13 +39,30 @@ function fmtDuration(ms) {
 
 function shortModelLabel(model) {
   if (!model) return '';
-  return model
+  return String(model)
     .split('/').pop()
     .replace(/^claude[-_]/, '')
     .replace(/^anthropic[-_]/, '')
     .replace(/[-_]/g, ' ')
     .replace(/\b(\d+)\s+(\d+)\b/g, '$1.$2')
     .trim();
+}
+
+function modelHtml() {
+  const full = _currentModel || state.currentModel || '';
+  const label = shortModelLabel(full) || 'model --';
+  return `<span class="model-name" title="${escapeAttr(full || 'Model not loaded')}">${escapeHtml(label)}</span>`;
+}
+
+function escapeHtml(str) {
+  return String(str || '').replace(/[&<>"']/g, function(m) {
+    const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' };
+    return map[m];
+  });
+}
+
+function escapeAttr(str) {
+  return escapeHtml(str).replace(/`/g, '&#096;');
 }
 
 function fmtK(n) {
@@ -86,11 +98,12 @@ function renderStatusBar() {
   const indicator = $('status-indicator');
   if (!indicator) return;
 
-  let html = '';
+  let html = modelHtml();
 
   // コンテキストゲージ（左側）
   const ctxHtml = renderContextHtml();
   if (ctxHtml) {
+    if (html) html += `<span class="sep">│</span>`;
     html += ctxHtml;
   }
 
@@ -101,11 +114,6 @@ function renderStatusBar() {
   } else {
     if (html) html += `<span class="sep">│</span>`;
     html += `<span class="duration">--</span>`;
-  }
-
-  // セッション経過時間（開始時刻を保存して、表示時に差分計算）
-  if (_sessionStartTime) {
-    html += `<span class="sep">│</span><span class="session-dur">session ${fmtDuration(Date.now() - _sessionStartTime)}</span>`;
   }
 
   indicator.innerHTML = html;
@@ -143,44 +151,41 @@ export function updateContext(used, max, pct) {
 }
 
 export async function initStatusBar(sessionId) {
-  // セッション開始時間: API Server の started_at を優先
-  let serverStartTime = null;
+  let sessionModel = '';
   if (sessionId) {
     try {
       const data = await api('GET', '/sessions/' + sessionId);
       const session = data && data.session ? data.session : data;
-      if (session && session.started_at) {
-        // started_at は秒単位のUNIXタイムスタンプ → msに変換
-        serverStartTime = Math.floor(session.started_at * 1000);
-      }
+      const modelConfig = session && session.model_config ? session.model_config : null;
+      sessionModel = (modelConfig && modelConfig.model) || (session && session.model) || '';
     } catch (e) {
-      // Fallback to localStorage
+      // Fallback to global config
     }
   }
 
-  if (sessionId && serverStartTime) {
-    _sessionStartTime = serverStartTime;
-  } else if (sessionId) {
-    const savedStart = localStorage.getItem(_getSessionStartKey(sessionId));
-    if (savedStart) {
-      _sessionStartTime = parseInt(savedStart, 10);
-    } else {
-      _sessionStartTime = Date.now();
-    }
+  if (sessionModel) {
+    _currentModel = sessionModel;
+    state.dispatch({ type: 'SET_MODEL', payload: sessionModel });
   } else {
-    _sessionStartTime = null;
-  }
-
-  // localStorage に保存（セッションIDごとに独立）
-  if (sessionId && _sessionStartTime) {
-    localStorage.setItem(_getSessionStartKey(sessionId), String(_sessionStartTime));
+    try {
+      const cfg = await api('GET', '/config');
+      _currentModel = (cfg && cfg.model) || state.currentModel || '';
+      if (_currentModel) state.dispatch({ type: 'SET_MODEL', payload: _currentModel });
+    } catch (e) {
+      _currentModel = state.currentModel || _currentModel || '';
+    }
   }
 
   renderStatusBar();
-
-  if (_sessionTimerId) clearInterval(_sessionTimerId);
-  _sessionTimerId = setInterval(renderStatusBar, 1000);
 }
+
+// Keep the model chip in sync when settings changes the global model.
+state.subscribe((oldState, newState, action) => {
+  if (action && action.type === 'SET_MODEL' && oldState.currentModel !== newState.currentModel) {
+    _currentModel = newState.currentModel || '';
+    renderStatusBar();
+  }
+});
 
 // Listen for server-sent elapsed time updates
 document.addEventListener('stream-elapsed', (e) => {

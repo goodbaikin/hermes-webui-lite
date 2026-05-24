@@ -10,6 +10,7 @@ import { getActiveTextBlock, appendToolBlock, findRunningToolCard, completeToolC
 import { startStreaming as startStatusBar, stopStreaming as stopStatusBar, updateContext as updateStatusContext, initStatusBar } from 'statusbar';
 import { initModelPicker } from 'model-picker';
 import { initProfilePicker } from 'profile-picker';
+import { initSessionModelPicker } from 'session-model-picker';
 import { openSettingsModal, closeSettingsModal, registerServiceWorker, initNotification, notifyStreamComplete, notifyStreamError } from 'settings';
 import { restoreStreamingDOM } from 'stream-restore';
 import { connection } from 'connection';
@@ -467,6 +468,7 @@ document.addEventListener('DOMContentLoaded', async function() {
     // Initialize profile picker
     await initModelPicker();
     await initProfilePicker();
+    await initSessionModelPicker();
 
     // Initialize profile filter button state
     initProfileFilter();

@@ -2,7 +2,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 4px 0;
+  padding: 4px 0 4px 18px;
   max-width: 768px;
   margin: 0 auto;
   width: 100%;
@@ -19,6 +19,7 @@
 
 #status-bar .sep {
   color: var(--border);
+  margin: 0 2px;
 }
 
 #status-context {
@@ -48,6 +49,21 @@
   gap: 6px;
   min-width: 60px;
   /* 左端に配置 */
+}
+
+#status-indicator .model-name {
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 640px) {
+  #status-indicator .model-name {
+    max-width: 92px;
+  }
 }
 
 #status-indicator .duration {

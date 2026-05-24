@@ -4,6 +4,7 @@
 import { getActiveTextBlock, appendToolBlock, findRunningToolCard, updateToolCard, completeToolCard, finalizeAllThinkingBubbles, completeAllToolCards, hideTypingIndicator, deactivateTextBlock, finalizeThinkingBubble, resetToolHud, showTypingIndicator } from 'stream-ui';
 import { updateContext as updateStatusContext } from 'statusbar';
 import { getCurrentProfile } from 'profile-picker';
+import { getCurrentSessionModelSelection } from 'session-model-picker';
 
 export function handleKeydown(e) {
   if (e.key === 'Enter' && !e.shiftKey) {
@@ -344,6 +345,11 @@ async function _sendMessageImpl() {
       const profile = getCurrentProfile();
       const payload = { source: 'webui' };
       if (profile) payload.profile = profile;
+      const modelSelection = getCurrentSessionModelSelection();
+      if (modelSelection && modelSelection.model) {
+        payload.model = modelSelection.model;
+        if (modelSelection.provider) payload.provider = modelSelection.provider;
+      }
       const data = await api('POST', '/sessions', payload);
       if (data && data.session) {
         state.dispatch({ type: 'SET_ACTIVE_SESSION', payload: data.session.id });

@@ -6,6 +6,7 @@ import { state } from 'store';
 import { api } from 'api';
 import { streamClient } from 'stream';
 import { setLandingLoading } from 'input';
+import { resetSessionModelSelection } from 'session-model-picker';
 
 const LS_KEY_PINNED = 'hermes_pinned_sessions';
 const LS_KEY_PROFILE_FILTER = 'hermes_profile_filter';
@@ -253,6 +254,7 @@ export function createSession() {
   history.replaceState(null, '', '#');
   // Reset landing loading overlay if active
   setLandingLoading(false);
+  resetSessionModelSelection();
   document.dispatchEvent(new CustomEvent('show-landing'));
   closeSidebar();
 }
