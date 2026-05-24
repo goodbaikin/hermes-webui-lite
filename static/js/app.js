@@ -462,9 +462,10 @@ document.addEventListener('DOMContentLoaded', async function() {
     }
 
     // Initialize model picker after session loading (sequential to avoid connection stall)
-    await initModelPicker();
+    
 
     // Initialize profile picker
+    await initModelPicker();
     await initProfilePicker();
 
     // Initialize profile filter button state

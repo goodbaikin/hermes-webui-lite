@@ -7,6 +7,8 @@ import { state } from 'store';
 let _modelsCache = null;
 let _providersCache = null;
 let _currentProvider = null;
+let _modelCacheByProvider = {}; // { providerId: { models: [], ts: number } }
+const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 1 day
 
 // Short model label for display (same logic as statusbar.js)
 function shortModelLabel(model) {
@@ -79,13 +81,29 @@ export async function fetchAvailableModels() {
   return _fetchAvailableModelsHttp();
 }
 
-async function _fetchAvailableModelsHttp() {
+async function _fetchAvailableModelsHttp(provider) {
+  const pid = provider || '__default__';
+  const now = Date.now();
+  const cached = _modelCacheByProvider[pid];
+  if (cached && (now - cached.ts) < CACHE_TTL_MS) {
+    _modelsCache = cached.models;
+    if (cached.providers) _providersCache = cached.providers;
+    if (cached.provider) _currentProvider = cached.provider;
+    return { models: cached.models, providers: cached.providers, provider: cached.provider };
+  }
   try {
-    const data = await api('GET', '/available-models');
+    const query = provider ? `?provider=${encodeURIComponent(provider)}` : '';
+    const data = await api('GET', '/available-models' + query);
     if (data && data.models) {
       _modelsCache = data.models;
       _providersCache = data.providers || [];
       _currentProvider = data.provider || '';
+      _modelCacheByProvider[pid] = {
+        models: data.models,
+        providers: data.providers || [],
+        provider: data.provider || '',
+        ts: now,
+      };
       return data;
     }
   } catch (e) {
@@ -134,13 +152,16 @@ async function _fetchCurrentModelHttp() {
   return { model: '', provider: '' };
 }
 
-// Update config with new model
-export async function setModel(modelId) {
+// Update config with new model and/or provider
+export async function setModel(modelId, provider) {
   try {
-    const data = await api('PATCH', '/config', { model: modelId });
+    const body = {};
+    if (modelId) body.model = modelId;
+    if (provider) body.provider = provider;
+    const data = await api('PATCH', '/config', body);
     if (data && data.ok) {
       // Update local state
-      state.dispatch({ type: 'SET_MODEL', payload: modelId });
+      if (modelId) state.dispatch({ type: 'SET_MODEL', payload: modelId });
       return true;
     }
   } catch (e) {
@@ -149,10 +170,25 @@ export async function setModel(modelId) {
   return false;
 }
 
-// Build dropdown options HTML
-function buildDropdownOptions(models, currentModel) {
-  const groups = groupByProvider(models);
+// Build dropdown options HTML with provider selector
+function buildDropdownOptions(models, currentModel, providers, currentProvider) {
   let html = '';
+
+  // Only show authenticated (configured) providers
+  const authedProviders = (providers || []).filter(p => p.authenticated);
+  if (authedProviders.length) {
+    html += '<div class="mp-optgroup-label">Configured Providers</div>';
+    html += '<div class="mp-provider-selector">';
+    for (const p of authedProviders) {
+      const pid = p.id || p;
+      const label = providerLabel(pid);
+      const isSel = pid === currentProvider;
+      html += `<button class="mp-provider-btn${isSel ? ' selected' : ''}" data-provider="${escapeHtml(pid)}">${escapeHtml(label)}</button>`;
+    }
+    html += '</div>';
+  }
+
+  const groups = groupByProvider(models);
 
   // Add "Current" section at top if we have a current model
   if (currentModel) {
@@ -198,117 +234,22 @@ function escapeHtml(str) {
 
 // Initialize the model picker
 export async function initModelPicker() {
-  const trigger = document.getElementById('model-picker-trigger');
-  const dropdown = document.getElementById('model-picker-dropdown');
-  if (!trigger || !dropdown) return;
-
-  // Fetch current model and available models in parallel
-  const [config, available] = await Promise.all([
-    fetchCurrentModel(),
-    fetchAvailableModels(),
-  ]);
-
-  const currentModel = config.model || '';
-  const models = available?.models || [];
-
-  // Set trigger label
-  const triggerLabel = trigger.querySelector('.mp-trigger-label');
-  if (triggerLabel) {
-    triggerLabel.textContent = shortModelLabel(currentModel) || 'Select model';
-  }
-
-  // Build dropdown content
-  if (models.length) {
-    dropdown.innerHTML = buildDropdownOptions(models, currentModel);
-  } else {
-    dropdown.innerHTML = '<div class="mp-option disabled">No models available</div>';
-  }
-
-  // Toggle dropdown on trigger click
-  trigger.addEventListener('click', function(e) {
-    e.stopPropagation();
-    const isOpen = dropdown.classList.contains('open');
-    if (isOpen) {
-      closeDropdown();
-    } else {
-      openDropdown();
-    }
-  });
-
-  // Option selection
-  dropdown.addEventListener('click', async function(e) {
-    const option = e.target.closest('.mp-option');
-    if (!option || option.classList.contains('disabled')) return;
-
-    const modelId = option.dataset.value;
-    if (!modelId) return;
-
-    // Visual feedback
-    dropdown.querySelectorAll('.mp-option').forEach(o => o.classList.remove('selected'));
-    option.classList.add('selected');
-
-    // Update trigger label
-    if (triggerLabel) {
-      triggerLabel.textContent = shortModelLabel(modelId);
-    }
-
-    closeDropdown();
-
-    // Update server config
-    const ok = await setModel(modelId);
-    if (!ok) {
-      // Revert on failure
-      if (triggerLabel) {
-        triggerLabel.textContent = shortModelLabel(currentModel) || 'Select model';
-      }
-    }
-  });
-
-  // Close on outside click
-  document.addEventListener('click', function(e) {
-    if (!trigger.contains(e.target) && !dropdown.contains(e.target)) {
-      closeDropdown();
-    }
-  });
-
-  // Close on Escape
-  document.addEventListener('keydown', function(e) {
-    if (e.key === 'Escape') closeDropdown();
-  });
-
-  function openDropdown() {
-    dropdown.classList.add('open');
-    trigger.classList.add('open');
-    // Scroll selected into view
-    const selected = dropdown.querySelector('.mp-option.selected');
-    if (selected) {
-      selected.scrollIntoView({ block: 'nearest' });
-    }
-  }
-
-  function closeDropdown() {
-    dropdown.classList.remove('open');
-    trigger.classList.remove('open');
+  // Header model picker removed — model selection is now settings-only.
+  // Just warm up the cache silently.
+  try {
+    await Promise.all([fetchCurrentModel(), fetchAvailableModels()]);
+  } catch (e) {
+    console.log('[ModelPicker] Silent warmup failed:', e);
   }
 }
 
 // Refresh models (e.g. after provider switch)
 export async function refreshModelPicker() {
-  const dropdown = document.getElementById('model-picker-dropdown');
-  const trigger = document.getElementById('model-picker-trigger');
-  if (!dropdown || !trigger) return;
-
-  const config = await fetchCurrentModel();
-  const available = await fetchAvailableModels();
-  const currentModel = config.model || '';
-  const models = available?.models || [];
-
-  const triggerLabel = trigger.querySelector('.mp-trigger-label');
-  if (triggerLabel) {
-    triggerLabel.textContent = shortModelLabel(currentModel) || 'Select model';
-  }
-
-  if (models.length) {
-    dropdown.innerHTML = buildDropdownOptions(models, currentModel);
+  // Header model picker removed — model selection is now settings-only.
+  // Just warm up the cache silently.
+  try {
+    await Promise.all([fetchCurrentModel(), fetchAvailableModels()]);
+  } catch (e) {
+    console.log('[ModelPicker] Silent warmup failed:', e);
   }
 }

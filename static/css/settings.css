@@ -390,3 +390,67 @@
     grid-template-columns: repeat(4, 1fr);
   }
 }
+
+/* Provider bar in settings modal */
+#settings-provider-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 0 12px;
+}
+
+.settings-provider-btn {
+  padding: 5px 12px;
+  font-size: 12px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: all 0.15s;
+  white-space: nowrap;
+}
+
+.settings-provider-btn:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.settings-provider-btn.selected {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+
+
+/* Auth indicator dot on provider buttons */
+.settings-auth-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  background: #4ade80;
+  border-radius: 50%;
+  margin-right: 5px;
+  vertical-align: middle;
+  box-shadow: 0 0 4px rgba(74, 222, 128, 0.4);
+}
+
+
+/* No providers configured message */
+.settings-no-providers {
+  padding: 12px;
+  font-size: 12px;
+  color: var(--muted);
+  text-align: center;
+  background: rgba(255,255,255,0.02);
+  border-radius: 6px;
+  border: 1px dashed var(--border);
+}
+.settings-no-providers code {
+  font-family: "SF Mono", Monaco, monospace;
+  background: rgba(255,255,255,0.05);
+  padding: 1px 4px;
+  border-radius: 3px;
+  color: var(--accent);
+}

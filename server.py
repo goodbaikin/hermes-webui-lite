@@ -46,7 +46,7 @@ def _get_git_hash():
 
 def _get_build_version():
     """Dynamic version for cache busting — reads .version_override on every call."""
-    return _get_git_hash() + '-termfix18'
+    return _get_git_hash()
 
 _BUILD_TIME = datetime.now().isoformat()
 

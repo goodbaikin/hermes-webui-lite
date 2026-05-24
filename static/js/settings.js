@@ -114,16 +114,24 @@ export function notifyStreamError(sessionId, err) {
 let _modal = null;
 let _modelsCache = null;
 let _currentModelCache = null;
+let _providersCache = null;
+let _currentProviderCache = null;
+let _modelCacheByProvider = {}; // { providerId: { models: [], ts: number } }
+const SETTINGS_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 1 day
 
 export async function openSettingsModal() {
   _modal = document.getElementById('settings-modal');
   if (!_modal) return;
 
-  // Lazy-load models for the picker
-  if (!_modelsCache) {
-    const [cfg, avail] = await Promise.all([fetchCurrentModel(), fetchAvailableModels()]);
-    _currentModelCache = cfg.model || '';
-    _modelsCache = avail?.models || [];
+  // Always fetch fresh data when opening settings
+  const [cfg, avail] = await Promise.all([fetchCurrentModel(), fetchAvailableModels()]);
+  _currentModelCache = cfg.model || '';
+  _currentProviderCache = cfg.provider || avail?.provider || '';
+  _modelsCache = avail?.models || [];
+  _providersCache = avail?.providers || [];
+  // Populate cache for current provider
+  if (_currentProviderCache && _modelsCache.length) {
+    _modelCacheByProvider[_currentProviderCache] = { models: _modelsCache, ts: Date.now() };
   }
 
   _renderSettingsContent();
@@ -153,6 +161,7 @@ function _renderSettingsContent() {
   content.innerHTML = `
     <div class="settings-section">
       <h3 class="settings-section-title">Model</h3>
+      <div id="settings-provider-bar">${_buildProviderBarHtml()}</div>
       <div id="settings-model-list">${_buildModelOptionsHtml()}</div>
     </div>
 
@@ -217,6 +226,38 @@ function _renderSettingsContent() {
   `;
 
   _wireSettingsEvents();
+}
+
+function _buildProviderBarHtml() {
+  // Only show authenticated (configured) providers
+  const authed = (_providersCache || []).filter(p => p.authenticated);
+  if (!authed.length) return '<div class="settings-no-providers">No providers configured. Run <code>hermes config set provider ...</code> in terminal.</div>';
+  const providerNames = {
+    openrouter: 'OpenRouter', anthropic: 'Anthropic', openai: 'OpenAI',
+    'openai-codex': 'Codex', 'kimi-coding': 'Kimi', kimi: 'Kimi',
+    deepseek: 'DeepSeek', google: 'Google', gemini: 'Gemini',
+    xai: 'xAI', grok: 'xAI', lmstudio: 'LM Studio', ollama: 'Ollama',
+    nous: 'Nous', xiaomi: 'MiMo', huggingface: 'HF', bedrock: 'Bedrock',
+    azure: 'Azure', custom: 'Custom',
+  };
+  // Sort: selected first, then by name
+  const sorted = [...authed].sort((a, b) => {
+    const aid = a.id || a;
+    const bid = b.id || b;
+    const aSel = aid === _currentProviderCache;
+    const bSel = bid === _currentProviderCache;
+    if (aSel && !bSel) return -1;
+    if (!aSel && bSel) return 1;
+    return (providerNames[aid] || aid).localeCompare(providerNames[bid] || bid);
+  });
+  let html = '';
+  for (const p of sorted) {
+    const pid = p.id || p;
+    const label = providerNames[pid] || pid;
+    const isSel = pid === _currentProviderCache;
+    html += `<button class="settings-provider-btn${isSel ? ' selected' : ''}" data-provider="${pid}">${label}</button>`;
+  }
+  return html;
 }
 
 function _buildModelOptionsHtml() {
@@ -284,6 +325,56 @@ function _buildThemeOptionsHtml() {
 }
 
 function _wireSettingsEvents() {
+  // Provider selection — switch provider and reload models
+  const providerBar = document.getElementById('settings-provider-bar');
+  if (providerBar) {
+    providerBar.addEventListener('click', async (e) => {
+      const btn = e.target.closest('.settings-provider-btn');
+      if (!btn) return;
+      const newProvider = btn.dataset.provider;
+      if (newProvider === _currentProviderCache) return;
+
+      providerBar.querySelectorAll('.settings-provider-btn').forEach(b => b.classList.remove('selected'));
+      btn.classList.add('selected');
+      _currentProviderCache = newProvider;
+
+      // Show loading state
+      const modelList = document.getElementById('settings-model-list');
+      if (modelList) {
+        modelList.innerHTML = '<div class="settings-model-loading">Loading models...</div>';
+      }
+
+      // Use cached models if available and not stale, otherwise fetch
+      const now = Date.now();
+      const cached = _modelCacheByProvider[newProvider];
+      let data = null;
+      if (cached && (now - cached.ts) < SETTINGS_CACHE_TTL_MS) {
+        data = { models: cached.models };
+      } else {
+        const fetched = await api('GET', '/available-models?provider=' + encodeURIComponent(newProvider)).catch(err => {
+          console.error('[Settings] Failed to fetch models for provider:', err);
+          return null;
+        });
+        if (fetched && fetched.models) {
+          _modelCacheByProvider[newProvider] = { models: fetched.models, ts: now };
+          data = { models: fetched.models };
+        }
+      }
+
+      // Also update server config
+      await setModel(null, newProvider);
+
+      if (data && data.models) {
+        _modelsCache = data.models;
+      }
+
+      // Rebuild model list
+      if (modelList) {
+        modelList.innerHTML = _buildModelOptionsHtml();
+      }
+    });
+  }
+
   // Model selection
   const modelList = document.getElementById('settings-model-list');
   if (modelList) {
@@ -296,15 +387,16 @@ function _wireSettingsEvents() {
       modelList.querySelectorAll('.settings-model-option').forEach(o => o.classList.remove('selected'));
       opt.classList.add('selected');
 
-      const ok = await setModel(modelId);
+      const ok = await setModel(modelId, _currentProviderCache);
       if (ok) {
         _currentModelCache = modelId;
-        // Update header model picker label too
+        // Update header model picker label
+        // Update header model picker label inline
         const headerLabel = document.querySelector('#model-picker-trigger .mp-trigger-label');
         if (headerLabel) {
           headerLabel.textContent = modelId.split('/').pop()
             .replace(/^claude[-_]/, '').replace(/^anthropic[-_]/, '')
-            .replace(/[-_]/g, ' ').replace(/\b(\d+)\s+(\d+)\b/g, '$1.$2').trim();
+            .replace(/[-_]/g, ' ').replace(/(\d+)\s+(\d+)/g, '.').trim();
         }
       }
     });
