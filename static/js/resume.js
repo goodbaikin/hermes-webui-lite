@@ -5,7 +5,7 @@
 // ============================================================================
 import { getActiveTextBlock, appendToolBlock, findRunningToolCard, updateToolCard, completeToolCard, finalizeAllThinkingBubbles, completeAllToolCards, hideTypingIndicator, deactivateTextBlock, finalizeThinkingBubble, resetToolHud } from 'stream-ui';
 import { restoreStreamingDOM, createTextBlock } from 'stream-restore';
-import { renderMessages, renderMessage } from 'messages';
+import { loadMessages } from 'messages';
 import { api } from 'api';
 import { state } from 'store';
 import { escapeHtml, formatMarkdown, applyHighlight } from 'utils';
@@ -108,15 +108,11 @@ async function _restoreFromServerState(sessionId, streamState) {
   const chatEl = document.getElementById('chat-messages');
   if (!chatEl) return;
 
-  // 過去のメッセージを先に読み込む
+  // 過去のメッセージを先に読み込む（圧縮 continuation の親も含める）
   try {
-    const data = await api('GET', '/sessions/' + sessionId + '/messages?limit=50');
-    const msgs = data.items || [];
-    msgs.reverse();
-
     const hasStreamingDom = chatEl.querySelector('[data-streaming="true"]') !== null;
-    if (!hasStreamingDom && msgs.length) {
-      renderMessages(msgs, { clear: true });
+    if (!hasStreamingDom) {
+      await loadMessages({ sessionId });
     }
   } catch (e) {
     // 過去メッセージ取得失敗 → 無視して続行

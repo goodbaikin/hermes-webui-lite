@@ -32,6 +32,94 @@ function _getPaginationState(sessionId) {
   return _paginationState.get(sessionId);
 }
 
+function _unwrapSession(data) {
+  return data && data.session ? data.session : data;
+}
+
+async function _fetchSession(sessionId) {
+  if (!sessionId) return null;
+  try {
+    return _unwrapSession(await api("GET", "/sessions/" + sessionId));
+  } catch (e) {
+    return null;
+  }
+}
+
+export async function getSessionLineage(sessionId) {
+  const chain = [];
+  const seen = new Set();
+  let cursor = sessionId;
+
+  // Follow compression continuation parents. API list responses can omit
+  // parent_session_id, so always use the per-session detail endpoint here.
+  for (let i = 0; cursor && i < 20 && !seen.has(cursor); i++) {
+    seen.add(cursor);
+    const session = await _fetchSession(cursor);
+    if (!session) {
+      chain.push({ id: cursor, session_id: cursor, parent_session_id: null });
+      break;
+    }
+    chain.push(session);
+    cursor = session.parent_session_id || null;
+  }
+
+  return chain.reverse();
+}
+
+async function _fetchMessagesForSession(sessionId, limit = 50, offset = 0, includeLineage = false) {
+  const lineageParam = includeLineage ? "&include_lineage=true" : "";
+  const url = "/sessions/" + sessionId + "/messages?limit=" + limit + "&offset=" + offset + "&order=desc" + lineageParam;
+  const data = await api("GET", url);
+  const msgs = data.items || [];
+  msgs.reverse();
+  return { items: msgs, total: data.total || msgs.length, lineage: data.lineage || null };
+}
+
+export async function loadLineageMessages(sessionId, opts = {}) {
+  const limit = opts.limit || 50;
+
+  // Prefer API-side lineage merging so a #2/#3 continuation with zero physical
+  // child rows still renders as one logical chat. Older API servers ignore the
+  // flag, so fall back to the client-side parent walk below.
+  try {
+    const data = await _fetchMessagesForSession(sessionId, limit, 0, true);
+    if (data.lineage && data.lineage.length > 1) {
+      return { items: data.items || [], total: data.total || 0, lineage: data.lineage };
+    }
+  } catch (e) {
+    // Fall back to client-side lineage traversal.
+  }
+
+  const lineage = await getSessionLineage(sessionId);
+  const seenMessages = new Set();
+  const merged = [];
+  let total = 0;
+
+  for (const session of lineage) {
+    const sid = session.id || session.session_id;
+    if (!sid) continue;
+    try {
+      const data = await _fetchMessagesForSession(sid, limit, 0);
+      total += data.total || 0;
+      for (const msg of data.items) {
+        const key = msg.id != null ? String(msg.id) : sid + ":" + msg.role + ":" + msg.timestamp + ":" + String(msg.content).slice(0, 80);
+        if (seenMessages.has(key)) continue;
+        seenMessages.add(key);
+        merged.push(msg);
+      }
+    } catch (e) {
+      // If one parent fetch fails, keep rendering the rest of the chain.
+    }
+  }
+
+  // Preserve the previous UI contract: initial load renders the latest N
+  // messages, now across the whole compression lineage instead of only the
+  // physical child session. Rendering every parent segment would be brutal on
+  // iPad-sized screens once a chat reaches #10+.
+  const visible = merged.slice(-limit);
+  return { items: visible, total, lineage };
+}
+
 // ============================================================================
 // renderMessages — Single unified DOM builder
 // Replaces loadMessages/resume.js/stream-restore.js scattered DOM building.
@@ -65,25 +153,27 @@ export function renderMessages(msgs, opts = {}) {
   scrollToBottom();
 }
 
-export async function loadMessages() {
-  if (!state.activeSessionId) return;
-  const ps = _getPaginationState(state.activeSessionId);
+export async function loadMessages(opts = {}) {
+  const sessionId = opts.sessionId || state.activeSessionId;
+  if (!sessionId) return;
+  const ps = _getPaginationState(sessionId);
   try {
-    // Fetch latest 50 messages with desc order
-    const url = "/sessions/" + state.activeSessionId + "/messages?limit=50&order=desc";
-    const data = await api("GET", url);
+    const data = await loadLineageMessages(sessionId, { limit: 50 });
     const msgs = data.items || [];
-    // Reverse to chronological order for rendering
-    msgs.reverse();
 
-    // Update pagination state
+    // Do not let a slow response from a previous session wipe the current DOM.
+    // Most explicit sessionId callers are still rendering the active session;
+    // allow inactive rendering only when a caller opts in deliberately.
+    if (!opts.renderEvenIfInactive && sessionId !== state.activeSessionId) return;
+
     ps.offset = 0;
     ps.total = data.total || 0;
-    ps.hasMore = (data.total || 0) > msgs.length;
+    ps.hasMore = data.lineage && data.lineage.length === 1 && (data.total || 0) > msgs.length;
     ps.isLoading = false;
 
-    const session = state.sessions.find(s => s.id === state.activeSessionId);
-    $("chat-title").textContent = session?.title || "New chat";
+    const session = state.sessions.find(s => s.id === sessionId);
+    const titleEl = $("chat-title");
+    if (titleEl) titleEl.textContent = session?.title || "New chat";
 
     renderMessages(msgs, { clear: true });
   } catch (e) {

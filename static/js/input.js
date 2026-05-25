@@ -5,6 +5,7 @@ import { getActiveTextBlock, appendToolBlock, findRunningToolCard, updateToolCar
 import { updateContext as updateStatusContext } from 'statusbar';
 import { getCurrentProfile } from 'profile-picker';
 import { getCurrentSessionModelSelection } from 'session-model-picker';
+import { renderMessage } from 'messages';
 
 export function handleKeydown(e) {
   if (e.key === 'Enter' && !e.shiftKey) {

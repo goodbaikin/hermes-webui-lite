@@ -244,8 +244,17 @@ class StreamClient {
         this._fireError(new Error(data.error || event));
         break;
 
+      case 'session.created': {
+        const newSessionId = (data && (data.session_id || data.id || data.session?.id || data.session?.session_id)) || '';
+        if (newSessionId && newSessionId !== this.sessionId) {
+          document.dispatchEvent(new CustomEvent('session-continuation-created', {
+            detail: { oldSessionId: this.sessionId, newSessionId, session: data.session || data }
+          }));
+        }
+        break;
+      }
+
       case 'run.started':
-      case 'session.created':
       case 'message.started':
         // Lifecycle events — no action needed
         break;

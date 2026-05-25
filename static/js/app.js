@@ -4,7 +4,7 @@ import { state } from 'store';
 import { streamClient } from 'stream';
 import { toggleSidebar, closeSidebar, renderSessions, selectSession, deleteSession, createSession, filterSessions, getSidebarState, loadSessions, toggleProfileFilterDropdown, closeProfileFilterDropdown, initProfileFilter } from 'sidebar';
 import { hideLandingView, showLandingView } from 'views';
-import { renderMessage, loadMessages, clearMessages } from 'messages';
+import { loadMessages, clearMessages } from 'messages';
 import { handleKeydown, handleFiles, renderAttachments, removeAttachment, updateSendButton, abortStreaming, onSendButtonClick, resetInputHeight, setLandingLoading, onLandingSend, sendMessage, handlePaste, pollSessionUsage } from 'input';
 import { getActiveTextBlock, appendToolBlock, findRunningToolCard, completeToolCard, finalizeAllThinkingBubbles, completeAllToolCards, hideTypingIndicator, deactivateTextBlock, finalizeThinkingBubble } from 'stream-ui';
 import { startStreaming as startStatusBar, stopStreaming as stopStatusBar, updateContext as updateStatusContext, initStatusBar } from 'statusbar';
@@ -124,7 +124,6 @@ window.loadSessions = loadSessions;
 window.hideLandingView = hideLandingView;
 window.showLandingView = showLandingView;
 window.filterSessions = filterSessions;
-window.renderMessage = renderMessage;
 window.handleKeydown = handleKeydown;
 window.handleFiles = handleFiles;
 window.renderAttachments = renderAttachments;
@@ -220,20 +219,10 @@ async function _handleSessionSwitch(id) {
   }
 
   if (streamState) {
-    // Load past messages first, then restore streaming state on top
-    try {
-      const data = await api('GET', '/sessions/' + id + '/messages?limit=50');
-      const msgs = data.items || [];
-      if (msgs.length && typeof renderMessage === 'function') {
-        const hasStreamingDom = chatEl.querySelector('[data-streaming="true"]') !== null;
-        if (!hasStreamingDom) {
-          chatEl.innerHTML = msgs.map(m => renderMessage(m)).join('');
-        }
-      } else if (!chatEl.querySelector('[data-streaming="true"]')) {
-        chatEl.innerHTML = '';
-      }
-    } catch (e) {
-      // Ignore
+    // Load parent + continuation messages first, then restore streaming state on top.
+    const hasStreamingDom = chatEl.querySelector('[data-streaming="true"]') !== null;
+    if (!hasStreamingDom) {
+      await loadMessages({ sessionId: id });
     }
     const { msgId } = restoreStreamingDOM(chatEl, streamState);
     state.dispatch({ type: 'STREAMING_START', payload: { sessionId: id, msgId } });
@@ -326,9 +315,22 @@ document.addEventListener('streaming-resumed', (e) => {
   renderSessions();
 });
 
-document.addEventListener('stream-finished', () => {
+document.addEventListener('stream-finished', async () => {
   // updateSendButton is handled by state subscription
   // Refresh sidebar to remove streaming indicators
+  await loadSessions();
+
+  const pendingContinuation = window._pendingContinuationSessionId;
+  if (pendingContinuation) {
+    window._pendingContinuationSessionId = null;
+  }
+  if (pendingContinuation && pendingContinuation !== state.activeSessionId) {
+    state.dispatch({ type: 'SET_ACTIVE_SESSION', payload: pendingContinuation });
+    localStorage.setItem('activeSessionId', pendingContinuation);
+    history.replaceState(null, '', '#' + pendingContinuation);
+    await loadMessages({ sessionId: pendingContinuation });
+  }
+
   renderSessions();
   stopStatusBar();
   // Stop server sync when streaming ends
@@ -339,6 +341,12 @@ document.addEventListener('stream-finished', () => {
   const session = state.sessions.find(s => s.id === state.activeSessionId);
   const title = session ? (session.title || 'Hermes') : 'Hermes';
   notifyStreamComplete(state.activeSessionId, title, 'Response complete');
+});
+
+document.addEventListener('session-continuation-created', (e) => {
+  const { newSessionId } = e.detail || {};
+  if (!newSessionId) return;
+  window._pendingContinuationSessionId = newSessionId;
 });
 
 document.addEventListener('STREAMING_START', (e) => {
@@ -433,14 +441,10 @@ document.addEventListener('DOMContentLoaded', async function() {
           _wasStreaming = true;
           const chatEl = $('chat-messages');
           if (chatEl) {
-            // 過去のメッセージを先に読み込む
-            try {
-              const data = await api('GET', '/sessions/' + state.activeSessionId + '/messages?limit=50');
-              const msgs = data.items || [];
-              if (msgs.length && !chatEl.querySelector('[data-streaming="true"]')) {
-                chatEl.innerHTML = msgs.map(m => renderMessage(m)).join('');
-              }
-            } catch (e) {}
+            // 過去のメッセージを先に読み込む（圧縮 continuation の親も含める）
+            if (!chatEl.querySelector('[data-streaming="true"]')) {
+              await loadMessages({ sessionId: state.activeSessionId });
+            }
             const { msgId } = restoreStreamingDOM(chatEl, _restoredStreamState);
             state.dispatch({ type: 'STREAMING_START', payload: { sessionId: state.activeSessionId, msgId } });
             const lastOffset = _restoredStreamState.last_offset || 0;
