@@ -444,10 +444,18 @@ class StreamManager {
   }
 
   startStream(sessionId, message, attachments, callbacks, sinceOffset) {
-    // Abort any existing stream for the SAME session only.
     const existing = this._clients.get(sessionId);
     if (existing) {
-      existing.abortStream(sessionId);
+      // Differential sync / restore must not interrupt the server-side SSE.
+      // The old browser WebSocket is just a viewer; closing it should leave
+      // the upstream stream running on the web server.
+      const isDifferentialSync = typeof sinceOffset === 'number' && sinceOffset > 0;
+      const isFreshChat = !!message && !isDifferentialSync;
+      if (isFreshChat) {
+        existing.abortStream(sessionId);
+      } else {
+        existing.disconnect();
+      }
       this._clients.delete(sessionId);
     }
 

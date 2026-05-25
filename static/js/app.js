@@ -652,7 +652,7 @@ document.addEventListener('DOMContentLoaded', async function() {
 
     window.addEventListener('beforeunload', function(e) {
       if (state.isStreaming) {
-        e.returnValue = 'Response is being generated. Reloading will interrupt it.';
+        e.returnValue = 'Response is being generated. You can reload and reconnect; the server-side stream will continue.';
       }
       // Save draft before leaving
       if (state.activeSessionId && input.value && typeof storage !== 'undefined') {
