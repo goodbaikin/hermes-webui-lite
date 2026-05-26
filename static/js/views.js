@@ -7,6 +7,9 @@ export function showLandingView() {
   const inputArea = document.getElementById('input-area');
   const landingView = document.getElementById('landing-view');
   const statusBar = document.getElementById('status-bar');
+  if (typeof closeTerminal === 'function') {
+    closeTerminal();
+  }
   if (chatTitle) chatTitle.textContent = 'Hermes';
   if (chatMessages) {
     chatMessages.innerHTML = '';

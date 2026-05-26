@@ -763,6 +763,10 @@ document.addEventListener('DOMContentLoaded', async function() {
     if (settingsBtn) {
       settingsBtn.addEventListener('click', openSettingsModal);
     }
+    const landingSettingsBtn = document.getElementById('landing-settings-btn');
+    if (landingSettingsBtn) {
+      landingSettingsBtn.addEventListener('click', openSettingsModal);
+    }
     const settingsClose = document.getElementById('settings-modal-close');
     if (settingsClose) {
       settingsClose.addEventListener('click', closeSettingsModal);
