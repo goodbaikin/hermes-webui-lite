@@ -514,9 +514,9 @@ export function pollSessionUsage(sessionId) {
   const wsHandler = (e) => {
     const data = e.detail;
     const session = data && data.session ? data.session : data;
-    if (session && session.current_prompt_tokens !== undefined && session.current_prompt_tokens > 0) {
-      const used = session.current_prompt_tokens;
-      const model = session.model || '';
+    const used = session ? Number(session.current_prompt_tokens || session.input_tokens || 0) : 0;
+    if (used > 0) {
+      const model = (session.model_config && session.model_config.model) || session.model || '';
       fetchModelContextWindow(model).then(max => {
         const pct = Math.min(100, Math.round((used / max) * 100));
         updateStatusContext(used, max, pct);
@@ -530,9 +530,9 @@ export function pollSessionUsage(sessionId) {
     try {
       const data = await api('GET', '/sessions/' + sessionId);
       const session = data && data.session ? data.session : data;
-      if (session && session.current_prompt_tokens !== undefined && session.current_prompt_tokens > 0) {
-        const used = session.current_prompt_tokens;
-        const model = session.model || '';
+      const used = session ? Number(session.current_prompt_tokens || session.input_tokens || 0) : 0;
+      if (used > 0) {
+        const model = (session.model_config && session.model_config.model) || session.model || '';
         const max = await fetchModelContextWindow(model);
         const pct = Math.min(100, Math.round((used / max) * 100));
         updateStatusContext(used, max, pct);
