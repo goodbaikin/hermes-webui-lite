@@ -219,10 +219,23 @@ class StreamClient {
         break;
 
       case 'run.started':
-      case 'session.created':
       case 'message.started':
         // Lifecycle events — no action needed
         break;
+
+      case 'session.created': {
+        const newSessionId = data && (data.session_id || data.id || (data.session && data.session.id));
+        if (newSessionId && newSessionId !== this.sessionId) {
+          document.dispatchEvent(new CustomEvent('session-continuation-created', {
+            detail: {
+              newSessionId,
+              oldSessionId: this.sessionId,
+              session: data.session || data,
+            }
+          }));
+        }
+        break;
+      }
 
       case 'session.title_updated':
         document.dispatchEvent(new CustomEvent('session-title-updated', {
