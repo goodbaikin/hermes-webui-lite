@@ -17,6 +17,7 @@ class StreamClient {
     this._seenOffsets = new Set();  // Deduplicate events by offset
     this._pendingMessage = null;
     this._pendingAttachments = null;
+    this._intentionalDisconnect = false;
   }
 
   // ------------------------------------------------------------------
@@ -35,6 +36,7 @@ class StreamClient {
   _connect(sessionId, sinceOffset) {
     this.sessionId = sessionId;
     this.lastOffset = sinceOffset || 0;
+    this._intentionalDisconnect = false;
 
     const url = this._wsUrl(sessionId, sinceOffset);
 
@@ -67,6 +69,10 @@ class StreamClient {
     };
 
     this.ws.onclose = (ev) => {
+      if (this._intentionalDisconnect) {
+        this.ws = null;
+        return;
+      }
       // If the stream was explicitly aborted, don't reconnect
       if (!state.streamingSessions.has(this.sessionId)) {
         this.ws = null;
@@ -344,6 +350,7 @@ class StreamClient {
   }
 
   abortStream(sessionId) {
+    this._intentionalDisconnect = true;
     // Send interrupt to server
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
       try {
@@ -355,6 +362,11 @@ class StreamClient {
     // Clean up without firing callbacks — user-initiated abort is not an error
     this._cleanup();
     this._updateServerState(sessionId, false);
+  }
+
+  disconnect() {
+    this._intentionalDisconnect = true;
+    this._cleanup();
   }
 
   _updateServerState(sessionId, isStreaming, userMessage) {
@@ -385,9 +397,18 @@ class StreamManager {
   }
 
   startStream(sessionId, message, attachments, callbacks, sinceOffset) {
-    // Abort any existing stream first
+    const isDifferentialSync = typeof sinceOffset === 'number' && sinceOffset > 0;
+    const isFreshChat = !!message && !isDifferentialSync;
+
+    // Close any existing browser WebSocket first. Restore/differential sync is
+    // only a viewer handoff, so it must not send interrupt upstream.
     if (this._client) {
-      this._client.abortStream(this._client.sessionId);
+      const existing = this._client;
+      if (isFreshChat) {
+        existing.abortStream(existing.sessionId);
+      } else {
+        existing.disconnect();
+      }
       this._client = null;
     }
 
@@ -414,6 +435,13 @@ class StreamManager {
   abortStream(sessionId) {
     if (this._client && this._client.sessionId === sessionId) {
       this._client.abortStream(sessionId);
+      this._client = null;
+    }
+  }
+
+  disconnect(sessionId) {
+    if (this._client && this._client.sessionId === sessionId) {
+      this._client.disconnect();
       this._client = null;
     }
   }
@@ -447,6 +475,9 @@ export const streamClient = {
   },
   abortStream(sessionId) {
     return streamManager.abortStream(sessionId);
+  },
+  disconnect(sessionId) {
+    return streamManager.disconnect(sessionId);
   },
   get sessionId() {
     const sessions = streamManager.getStreamingSessions();

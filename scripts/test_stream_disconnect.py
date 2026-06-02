@@ -32,7 +32,7 @@ def test_start_stream_resume_disconnects_instead_of_interrupting():
     method = _extract_method(manager_source, "  startStream(sessionId, message, attachments, callbacks, sinceOffset)")
     assert "const isDifferentialSync" in method
     assert "const isFreshChat = !!message && !isDifferentialSync" in method
-    assert re.search(r"if \(isFreshChat\) \{\s*existing\.abortStream\(sessionId\);\s*\} else \{\s*existing\.disconnect\(\);", method)
+    assert re.search(r"if \(isFreshChat\) \{\s*existing\.abortStream\(existing\.sessionId\);\s*\} else \{\s*existing\.disconnect\(\);", method)
 
 
 def test_disconnect_api_does_not_send_interrupt():
