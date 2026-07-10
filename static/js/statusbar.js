@@ -3,13 +3,11 @@
 // ============================================================================
 import { api } from 'api';
 import { state } from 'store';
+import { shortModelLabel } from 'model-picker';
+import { escapeHtml } from 'utils';
 
 const CTX_BAR_WIDTH = 10;
 
-let _streamStartTime = null;
-let _streamEndTime = null;
-let _streamTimerId = null;
-let _lastResponseDuration = 0;  // 最後の返答にかかった時間（ms）
 let _ctxUsed = 0;
 let _ctxMax = 0;
 let _ctxPct = 0;
@@ -29,36 +27,17 @@ function ctxColorClass(pct) {
   return 'ctx-good';
 }
 
-function fmtDuration(ms) {
-  const s = Math.floor(ms / 1000);
-  if (s < 60) return `${s}s`;
-  const m = Math.floor(s / 60);
-  const rem = s % 60;
-  return `${m}m ${rem.toString().padStart(2, '0')}s`;
-}
-
-function shortModelLabel(model) {
-  if (!model) return '';
-  return String(model)
-    .split('/').pop()
-    .replace(/^claude[-_]/, '')
-    .replace(/^anthropic[-_]/, '')
-    .replace(/[-_]/g, ' ')
-    .replace(/\b(\d+)\s+(\d+)\b/g, '$1.$2')
-    .trim();
-}
-
 function modelHtml() {
   const full = _currentModel || state.currentModel || '';
   const label = shortModelLabel(full) || 'model --';
-  return `<span class="model-name" title="${escapeAttr(full || 'Model not loaded')}">${escapeHtml(label)}</span>`;
-}
-
-function escapeHtml(str) {
-  return String(str || '').replace(/[&<>"']/g, function(m) {
-    const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' };
-    return map[m];
-  });
+  return `
+    <button id="session-model-picker-trigger" class="status-runtime-chip" title="${escapeAttr(full || 'Model not loaded')}">
+      <span class="model-name">${escapeHtml(label)}</span>
+    </button>
+    <button id="session-reasoning-picker-trigger" class="status-runtime-chip reasoning-chip" title="Reasoning level">
+      <span class="reasoning-gauge" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      <span class="reasoning-label">Default</span>
+    </button>`;
 }
 
 function escapeAttr(str) {
@@ -100,23 +79,15 @@ function renderStatusBar() {
 
   let html = modelHtml();
 
-  // コンテキストゲージ（左側）
+  // コンテキストゲージ
   const ctxHtml = renderContextHtml();
   if (ctxHtml) {
     if (html) html += `<span class="sep">│</span>`;
     html += ctxHtml;
   }
 
-  // 応答時間（サーバーからの elapsed_ms のみ、ローカルタイマーなし）
-  if (_lastResponseDuration > 0) {
-    if (html) html += `<span class="sep">│</span>`;
-    html += `<span class="duration">${fmtDuration(_lastResponseDuration)}</span>`;
-  } else {
-    if (html) html += `<span class="sep">│</span>`;
-    html += `<span class="duration">--</span>`;
-  }
-
   indicator.innerHTML = html;
+  document.dispatchEvent(new CustomEvent('status-runtime-rendered'));
 }
 
 // ============================================================================
@@ -124,22 +95,11 @@ function renderStatusBar() {
 // ============================================================================
 
 export function startStreaming(model) {
-  _streamStartTime = Date.now();
-  _streamEndTime = null;
-  _lastResponseDuration = 0;
   if (model) _currentModel = model;
   renderStatusBar();
 }
 
-export function stopStreaming(durationMs) {
-  _streamEndTime = Date.now();
-  if (_streamStartTime) {
-    _lastResponseDuration = _streamEndTime - _streamStartTime;
-  } else if (durationMs > 0) {
-    _lastResponseDuration = durationMs;
-  }
-  _streamStartTime = null;
-  _streamEndTime = null;
+export function stopStreaming() {
   renderStatusBar();
 }
 
@@ -183,16 +143,6 @@ export async function initStatusBar(sessionId) {
 state.subscribe((oldState, newState, action) => {
   if (action && action.type === 'SET_MODEL' && oldState.currentModel !== newState.currentModel) {
     _currentModel = newState.currentModel || '';
-    renderStatusBar();
-  }
-});
-
-// Listen for server-sent elapsed time updates
-document.addEventListener('stream-elapsed', (e) => {
-  const { elapsedMs } = e.detail;
-  if (elapsedMs > 0) {
-    // Server-only elapsed time — no local timer
-    _lastResponseDuration = elapsedMs;
     renderStatusBar();
   }
 });

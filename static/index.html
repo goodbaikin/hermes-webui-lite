@@ -108,6 +108,11 @@
           <svg class="smp-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;"><polyline points="6 9 12 15 18 9"></polyline></svg>
         </button>
         <div id="landing-session-model-picker-dropdown"></div>
+        <button id="landing-session-reasoning-picker-trigger" class="status-runtime-chip reasoning-chip" title="Reasoning level">
+          <span class="reasoning-gauge" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+          <span class="reasoning-label">Default</span>
+        </button>
+        <div id="landing-session-reasoning-picker-dropdown"></div>
       </div>
       <div class="landing-input-box">
         <button class="landing-upload" id="landing-upload-btn">
@@ -138,6 +143,8 @@
   </div>
   <div id="status-bar">
     <span id="status-indicator"></span>
+    <div id="session-model-picker-dropdown"></div>
+    <div id="session-reasoning-picker-dropdown"></div>
   </div>
 </div>
 

@@ -351,6 +351,9 @@ async function _sendMessageImpl() {
         payload.model = modelSelection.model;
         if (modelSelection.provider) payload.provider = modelSelection.provider;
       }
+      if (modelSelection && modelSelection.reasoning_config) {
+        payload.reasoning_config = modelSelection.reasoning_config;
+      }
       const data = await api('POST', '/sessions', payload);
       if (data && data.session) {
         state.dispatch({ type: 'SET_ACTIVE_SESSION', payload: data.session.id });

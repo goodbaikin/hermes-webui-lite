@@ -64,12 +64,35 @@ function render() {
   _dd.querySelectorAll('div[data-pid]').forEach(opt => {
     opt.addEventListener('click', function(e) {
       e.stopPropagation();
-      state.dispatch({ type: 'SET_PROFILE', payload: this.dataset.pid || null });
+      const selectedProfile = this.dataset.pid || 'default';
+      state.dispatch({ type: 'SET_PROFILE', payload: selectedProfile });
       updateLabel();
       render();
       close();
+      applyProfileToActiveSession(selectedProfile);
     });
   });
+}
+
+function applyProfileToActiveSession(profile) {
+  const sessionId = state.activeSessionId;
+  if (!sessionId) return;
+  if (state.streamingSessions && state.streamingSessions.has(sessionId)) return;
+
+  api('PATCH', '/sessions/' + encodeURIComponent(sessionId), { profile: profile || 'default' })
+    .then(data => {
+      const updated = data && data.session;
+      if (updated && Array.isArray(state.sessions)) {
+        state.dispatch({
+          type: 'SET_SESSIONS',
+          payload: state.sessions.map(s => (s.id === updated.id || s.session_id === updated.id) ? { ...s, profile: updated.profile } : s)
+        });
+      }
+      document.dispatchEvent(new CustomEvent('sessions-need-refresh'));
+    })
+    .catch(err => {
+      console.warn('[profile-picker] Failed to update session profile:', err);
+    });
 }
 
 function updateLabel() {

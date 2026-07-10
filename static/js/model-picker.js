@@ -3,6 +3,7 @@
 // ============================================================================
 import { api } from 'api';
 import { state } from 'store';
+import { escapeHtml } from 'utils';
 
 let _modelsCache = null;
 let _providersCache = null;
@@ -10,8 +11,8 @@ let _currentProvider = null;
 let _modelCacheByProvider = {}; // { providerId: { models: [], ts: number } }
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 1 day
 
-// Short model label for display (same logic as statusbar.js)
-function shortModelLabel(model) {
+// Shared display labels for global and per-session model controls.
+export function shortModelLabel(model) {
   if (!model) return '';
   return model
     .split('/').pop()
@@ -23,7 +24,7 @@ function shortModelLabel(model) {
 }
 
 // Provider label map for display
-function providerLabel(id) {
+export function providerLabel(id) {
   const labels = {
     'openrouter': 'OpenRouter',
     'anthropic': 'Anthropic',
@@ -43,8 +44,9 @@ function providerLabel(id) {
     'huggingface': 'HF',
     'bedrock': 'Bedrock',
     'azure': 'Azure',
+    'custom': 'Custom',
   };
-  return labels[id] || id;
+  return labels[id] || id || 'Provider';
 }
 
 // Group models by provider prefix (e.g. "anthropic/claude-sonnet-4")
@@ -226,14 +228,6 @@ function buildDropdownOptions(models, currentModel, providers, currentProvider) 
   }
 
   return html;
-}
-
-function escapeHtml(str) {
-  if (!str) return '';
-  return String(str).replace(/[&<>"']/g, function(m) {
-    const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' };
-    return map[m];
-  });
 }
 
 // Initialize the model picker
