@@ -3,6 +3,7 @@
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+INDEX = (ROOT / "static/index.html").read_text()
 SESSION_PICKER = (ROOT / "static/js/session-model-picker.js").read_text()
 MODEL_PICKER = (ROOT / "static/js/model-picker.js").read_text()
 STATUSBAR = (ROOT / "static/js/statusbar.js").read_text()
@@ -35,11 +36,24 @@ def test_model_labels_have_one_shared_implementation():
     assert "export function shortModelLabel(" in MODEL_PICKER
 
 
+def test_landing_runtime_controls_follow_the_input():
+    input_start = INDEX.index('<div class="landing-input-box"')
+    runtime_start = INDEX.index('<div class="landing-runtime-bar"', input_start)
+    runtime = INDEX[runtime_start:INDEX.index('<div id="chat-messages">', runtime_start)]
+
+    assert input_start < runtime_start
+    assert 'landing-context-row' not in INDEX
+    assert 'landing-profile-picker-trigger' in runtime
+    assert 'landing-session-model-picker-trigger' in runtime
+    assert 'landing-session-reasoning-picker-trigger' in runtime
+
+
 if __name__ == "__main__":
     for test in (
         test_reasoning_patch_does_not_pin_the_current_model,
         test_stale_session_response_cannot_replace_active_controls,
         test_model_labels_have_one_shared_implementation,
+        test_landing_runtime_controls_follow_the_input,
     ):
         test()
         print(f"PASS {test.__name__}")

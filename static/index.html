@@ -97,23 +97,6 @@
     <div class="landing-content">
       <div class="landing-title">What can I help with?</div>
       <div id="landing-attachments"></div>
-      <div class="landing-context-row" aria-label="New chat context">
-        <button id="landing-profile-picker-trigger">
-          <span class="pp-trigger-label">プロファイル</span>
-          <svg class="pp-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;"><polyline points="6 9 12 15 18 9"></polyline></svg>
-        </button>
-        <div id="landing-profile-picker-dropdown"></div>
-        <button id="landing-session-model-picker-trigger" title="Model for this new session">
-          <span class="smp-trigger-label">Global model</span>
-          <svg class="smp-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;"><polyline points="6 9 12 15 18 9"></polyline></svg>
-        </button>
-        <div id="landing-session-model-picker-dropdown"></div>
-        <button id="landing-session-reasoning-picker-trigger" class="status-runtime-chip reasoning-chip" title="Reasoning level">
-          <span class="reasoning-gauge" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-          <span class="reasoning-label">Default</span>
-        </button>
-        <div id="landing-session-reasoning-picker-dropdown"></div>
-      </div>
       <div class="landing-input-box">
         <button class="landing-upload" id="landing-upload-btn">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:20px;height:20px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
@@ -122,6 +105,22 @@
         <span class="input-prompt">❯</span>
         <textarea id="landing-input" rows="1" placeholder="Message Hermes..."></textarea>
         <button class="landing-send" id="landing-send-btn">→</button>
+      </div>
+      <div class="landing-runtime-bar" aria-label="New chat runtime">
+        <button id="landing-profile-picker-trigger" class="status-runtime-chip" title="Profile for this new session">
+          <span aria-hidden="true">@</span><span class="pp-trigger-label">default</span>
+        </button>
+        <div id="landing-profile-picker-dropdown"></div>
+        <span class="sep">│</span>
+        <button id="landing-session-model-picker-trigger" class="status-runtime-chip" title="Model for this new session">
+          <span class="smp-trigger-label model-name">Global model</span>
+        </button>
+        <div id="landing-session-model-picker-dropdown"></div>
+        <button id="landing-session-reasoning-picker-trigger" class="status-runtime-chip reasoning-chip" title="Reasoning level">
+          <span class="reasoning-gauge" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+          <span class="reasoning-label">Default</span>
+        </button>
+        <div id="landing-session-reasoning-picker-dropdown"></div>
       </div>
     </div>
   </div>
