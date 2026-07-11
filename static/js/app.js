@@ -11,6 +11,7 @@ import { startStreaming as startStatusBar, stopStreaming as stopStatusBar, updat
 import { initModelPicker } from 'model-picker';
 import { initProfilePicker } from 'profile-picker';
 import { initSessionModelPicker } from 'session-model-picker';
+import { initInspector } from 'inspector';
 import { openSettingsModal, closeSettingsModal, registerServiceWorker, initNotification, notifyStreamComplete, notifyStreamError } from 'settings';
 import { restoreStreamingDOM } from 'stream-restore';
 import { connection } from 'connection';
@@ -473,6 +474,7 @@ document.addEventListener('DOMContentLoaded', async function() {
     await initModelPicker();
     await initProfilePicker();
     await initSessionModelPicker();
+    initInspector();
 
     // Initialize profile filter button state
     initProfileFilter();

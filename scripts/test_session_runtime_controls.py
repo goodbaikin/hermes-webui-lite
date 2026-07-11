@@ -7,6 +7,9 @@ INDEX = (ROOT / "static/index.html").read_text()
 SESSION_PICKER = (ROOT / "static/js/session-model-picker.js").read_text()
 MODEL_PICKER = (ROOT / "static/js/model-picker.js").read_text()
 STATUSBAR = (ROOT / "static/js/statusbar.js").read_text()
+INSPECTOR = (ROOT / "static/js/inspector.js").read_text()
+APP = (ROOT / "static/js/app.js").read_text()
+STATUSBAR_CSS = (ROOT / "static/css/statusbar.css").read_text()
 
 
 def _function(source: str, name: str) -> str:
@@ -48,12 +51,23 @@ def test_landing_runtime_controls_follow_the_input():
     assert 'landing-session-reasoning-picker-trigger' in runtime
 
 
+def test_execution_inspector_is_wired_to_the_status_context():
+    assert '"inspector": "/static/js/inspector.js?v={{VERSION}}"' in INDEX
+    assert "import { initInspector } from 'inspector';" in APP
+    assert 'id="session-inspector-trigger"' in STATUSBAR
+    assert "'/inspector'" in INSPECTOR
+    assert 'state.activeSessionId !== sessionId' in INSPECTOR
+    assert '#inspector-modal-panel' in STATUSBAR_CSS
+    assert '@media (max-width: 640px)' in STATUSBAR_CSS
+
+
 if __name__ == "__main__":
     for test in (
         test_reasoning_patch_does_not_pin_the_current_model,
         test_stale_session_response_cannot_replace_active_controls,
         test_model_labels_have_one_shared_implementation,
         test_landing_runtime_controls_follow_the_input,
+        test_execution_inspector_is_wired_to_the_status_context,
     ):
         test()
         print(f"PASS {test.__name__}")

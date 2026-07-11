@@ -79,12 +79,13 @@ function renderStatusBar() {
 
   let html = modelHtml();
 
-  // コンテキストゲージ
+  // コンテキストゲージ兼インスペクタ入口
   const ctxHtml = renderContextHtml();
-  if (ctxHtml) {
-    if (html) html += `<span class="sep">│</span>`;
-    html += ctxHtml;
-  }
+  if (html) html += `<span class="sep">│</span>`;
+  html += `<button id="session-inspector-trigger" class="status-runtime-chip status-inspector-chip" title="Inspect this session's execution state">
+    <span class="inspector-chip-icon" aria-hidden="true">◎</span>
+    ${ctxHtml || '<span class="inspector-chip-label">Inspect</span>'}
+  </button>`;
 
   indicator.innerHTML = html;
   document.dispatchEvent(new CustomEvent('status-runtime-rendered'));
