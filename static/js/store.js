@@ -79,8 +79,16 @@ export const state = {
         return { ...state, connection: { ...state.connection, online: true, reconnecting: false } };
       case 'CONNECTION_RECONNECTING':
         return { ...state, connection: { ...state.connection, reconnecting: true } };
-      case 'SET_ACTIVE_SESSION':
-        return { ...state, activeSessionId: action.payload };
+      case 'SET_ACTIVE_SESSION': {
+        const activeSession = state.sessions.find(session =>
+          (session.id || session.session_id) === action.payload
+        );
+        return {
+          ...state,
+          activeSessionId: action.payload,
+          currentProfile: activeSession ? (activeSession.profile || 'default') : state.currentProfile
+        };
+      }
       case 'SET_SESSIONS':
         return { ...state, sessions: action.payload };
       case 'SET_SIDEBAR':

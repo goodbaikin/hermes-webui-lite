@@ -1,7 +1,6 @@
 // Profile Picker
 import { escapeHtml } from 'utils';
 import { state } from 'store';
-import { api } from 'api';
 
 let _profiles = [];
 let _dd = null;
@@ -33,6 +32,12 @@ export async function initProfilePicker() {
     _profiles = [];
   }
   render();
+
+  state.subscribe((oldState, newState) => {
+    if (oldState.currentProfile !== newState.currentProfile) {
+      render();
+    }
+  });
 
   _btn.addEventListener('click', function(e) {
     e.stopPropagation();
@@ -66,33 +71,10 @@ function render() {
       e.stopPropagation();
       const selectedProfile = this.dataset.pid || 'default';
       state.dispatch({ type: 'SET_PROFILE', payload: selectedProfile });
-      updateLabel();
-      render();
       close();
-      applyProfileToActiveSession(selectedProfile);
     });
   });
-}
-
-function applyProfileToActiveSession(profile) {
-  const sessionId = state.activeSessionId;
-  if (!sessionId) return;
-  if (state.streamingSessions && state.streamingSessions.has(sessionId)) return;
-
-  api('PATCH', '/sessions/' + encodeURIComponent(sessionId), { profile: profile || 'default' })
-    .then(data => {
-      const updated = data && data.session;
-      if (updated && Array.isArray(state.sessions)) {
-        state.dispatch({
-          type: 'SET_SESSIONS',
-          payload: state.sessions.map(s => (s.id === updated.id || s.session_id === updated.id) ? { ...s, profile: updated.profile } : s)
-        });
-      }
-      document.dispatchEvent(new CustomEvent('sessions-need-refresh'));
-    })
-    .catch(err => {
-      console.warn('[profile-picker] Failed to update session profile:', err);
-    });
+  updateLabel();
 }
 
 function updateLabel() {

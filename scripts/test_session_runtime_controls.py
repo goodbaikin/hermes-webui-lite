@@ -9,6 +9,9 @@ MODEL_PICKER = (ROOT / "static/js/model-picker.js").read_text()
 STATUSBAR = (ROOT / "static/js/statusbar.js").read_text()
 INSPECTOR = (ROOT / "static/js/inspector.js").read_text()
 APP = (ROOT / "static/js/app.js").read_text()
+STORE = (ROOT / "static/js/store.js").read_text()
+SIDEBAR = (ROOT / "static/js/sidebar.js").read_text()
+PROFILE_PICKER = (ROOT / "static/js/profile-picker.js").read_text()
 STATUSBAR_CSS = (ROOT / "static/css/statusbar.css").read_text()
 
 
@@ -51,6 +54,14 @@ def test_landing_runtime_controls_follow_the_input():
     assert 'landing-session-reasoning-picker-trigger' in runtime
 
 
+def test_profile_picker_follows_the_selected_session():
+    assert "currentProfile: activeSession ? (activeSession.profile || 'default')" in STORE
+    assert "oldState.currentProfile !== newState.currentProfile" in PROFILE_PICKER
+    assert "action?.type === 'SET_PROFILE'" not in PROFILE_PICKER
+    assert "PATCH', '/sessions/" not in PROFILE_PICKER
+    assert "Sync profile from the selected session" not in SIDEBAR
+
+
 def test_execution_inspector_is_wired_to_the_status_context():
     assert '"inspector": "/static/js/inspector.js?v={{VERSION}}"' in INDEX
     assert "import { initInspector } from 'inspector';" in APP
@@ -67,6 +78,7 @@ if __name__ == "__main__":
         test_stale_session_response_cannot_replace_active_controls,
         test_model_labels_have_one_shared_implementation,
         test_landing_runtime_controls_follow_the_input,
+        test_profile_picker_follows_the_selected_session,
         test_execution_inspector_is_wired_to_the_status_context,
     ):
         test()

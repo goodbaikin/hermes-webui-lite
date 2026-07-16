@@ -272,11 +272,6 @@ export async function selectSession(id) {
     streamClient.disconnect(currentId);
   }
   state.dispatch({ type: 'SET_ACTIVE_SESSION', payload: id });
-  // Sync profile from the selected session so new chats inherit it
-  const session = (state.sessions || []).find(s => s.id === id);
-  if (session && session.profile) {
-    state.dispatch({ type: 'SET_PROFILE', payload: session.profile });
-  }
   localStorage.setItem('activeSessionId', id);
   history.replaceState(null, '', '#' + id);
   await renderSessions();
