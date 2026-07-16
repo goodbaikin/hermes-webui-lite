@@ -53,11 +53,27 @@ def test_browser_ws_finally_does_not_stop_sse():
     assert "remove_browser" in finally_block
 
 
+def test_interrupt_is_scoped_and_serialized_with_chat():
+    source = STREAM_MANAGER_PY.read_text(encoding="utf-8")
+    chat_start = source.index('                if msg_type == "chat":')
+    interrupt_start = source.index('                elif msg_type == "interrupt":', chat_start)
+    next_handler = source.index('                elif msg_type == "get_models":', interrupt_start)
+    chat_block = source[chat_start:interrupt_start]
+    interrupt_block = source[interrupt_start:next_handler]
+
+    assert "async with stream._lifecycle_lock:" in chat_block
+    assert "async with stream._lifecycle_lock:" in interrupt_block
+    assert "interrupted = stream.is_current_browser(ws)" in interrupt_block
+    assert "if interrupted:" in interrupt_block
+    assert '"interrupted": interrupted' in interrupt_block
+
+
 if __name__ == "__main__":
     tests = [
         test_start_stream_resume_disconnects_instead_of_interrupting,
         test_disconnect_api_does_not_send_interrupt,
         test_browser_ws_finally_does_not_stop_sse,
+        test_interrupt_is_scoped_and_serialized_with_chat,
     ]
     for test in tests:
         test()

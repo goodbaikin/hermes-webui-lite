@@ -65,6 +65,7 @@ class SessionStream:
         self._api_key = api_key
         self._event_callbacks = event_callbacks or {}
         self._lock = asyncio.Lock()
+        self._lifecycle_lock = asyncio.Lock()
 
         # --- Upstream SSE ---
         self._sse_task: Optional[asyncio.Task] = None
@@ -77,6 +78,7 @@ class SessionStream:
 
         # --- Downstream WebSockets ---
         self._browsers: Set[web.WebSocketResponse] = set()
+        self._current_browser: Optional[web.WebSocketResponse] = None
 
         # --- Event buffer ---
         self._buffer: deque[_BufferedEvent] = deque(maxlen=_MAX_BUFFER_EVENTS)
@@ -174,12 +176,21 @@ class SessionStream:
     async def add_browser(self, ws: web.WebSocketResponse) -> None:
         async with self._lock:
             self._browsers.add(ws)
+            # The newest connection owns user actions for this session. This
+            # prevents a delayed interrupt from a replaced WebSocket stopping
+            # a chat started by its successor.
+            self._current_browser = ws
         logger.debug("[SessionStream:%s] Browser added (total=%d)", self.session_id, len(self._browsers))
 
     async def remove_browser(self, ws: web.WebSocketResponse) -> None:
         async with self._lock:
             self._browsers.discard(ws)
+            if self._current_browser is ws:
+                self._current_browser = None
         logger.debug("[SessionStream:%s] Browser removed (total=%d)", self.session_id, len(self._browsers))
+
+    def is_current_browser(self, ws: web.WebSocketResponse) -> bool:
+        return self._current_browser is ws
 
     async def broadcast(self, payload: str) -> None:
         """Send JSON payload to all connected browsers."""
@@ -659,30 +670,31 @@ class StreamManager:
                     attachments = data.get("attachments")
                     system_message = data.get("system_message")
 
-                    if stream.is_sse_active:
-                        await ws.send_str(json.dumps({
-                            "event": "run.busy",
-                            "data": {"session_id": session_id, "error": "Stream already active"},
-                            "offset": stream.get_last_offset(),
-                        }, ensure_ascii=False))
-                        continue
+                    async with stream._lifecycle_lock:
+                        if stream.is_sse_active:
+                            await ws.send_str(json.dumps({
+                                "event": "run.busy",
+                                "data": {"session_id": session_id, "error": "Stream already active"},
+                                "offset": stream.get_last_offset(),
+                            }, ensure_ascii=False))
+                            continue
 
-                    # Ensure previous SSE is fully stopped before starting new one
-                    await stream.stop_sse()
+                        # Ensure previous SSE is fully stopped before starting new one
+                        await stream.stop_sse()
 
-                    # Clear buffer for fresh stream start (prevents stale event replay)
-                    stream._clear_buffer()
+                        # Clear buffer for fresh stream start (prevents stale event replay)
+                        stream._clear_buffer()
 
-                    # Notify server-side state management
-                    callbacks = getattr(self, '_event_callbacks', None)
-                    if callbacks and 'on_stream_start' in callbacks:
-                        try:
-                            callbacks['on_stream_start'](session_id, message)
-                        except Exception:
-                            pass
+                        # Notify server-side state management
+                        callbacks = getattr(self, '_event_callbacks', None)
+                        if callbacks and 'on_stream_start' in callbacks:
+                            try:
+                                callbacks['on_stream_start'](session_id, message)
+                            except Exception:
+                                pass
 
-                    # Start SSE with message
-                    await stream.start_sse(client_session, message, attachments, system_message)
+                        # Start SSE with message
+                        await stream.start_sse(client_session, message, attachments, system_message)
 
                 elif msg_type == "ping":
                     await ws.send_str(json.dumps({
@@ -692,12 +704,15 @@ class StreamManager:
                     }, ensure_ascii=False))
 
                 elif msg_type == "interrupt":
-                    await stream.stop_sse()
-                    # Clear buffer on interrupt to prevent stale replay on next message
-                    stream._clear_buffer()
+                    async with stream._lifecycle_lock:
+                        interrupted = stream.is_current_browser(ws)
+                        if interrupted:
+                            await stream.stop_sse()
+                            # Clear buffer on interrupt to prevent stale replay on next message
+                            stream._clear_buffer()
                     await ws.send_str(json.dumps({
                         "event": "run.interrupt_ack",
-                        "data": {"session_id": session_id, "interrupted": True},
+                        "data": {"session_id": session_id, "interrupted": interrupted},
                         "offset": stream.get_last_offset(),
                     }, ensure_ascii=False))
 
