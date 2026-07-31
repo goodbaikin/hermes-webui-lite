@@ -137,6 +137,15 @@
     right: auto;
   }
 }
+
+/* Keep the landing view inside the left chat pane while split view is open. */
+body.session-split-open #landing-view,
+body.session-split-open #sidebar.open ~ #main #landing-view {
+  position: absolute;
+  inset: 0;
+  width: auto;
+}
+
 #landing-view .landing-title {
   font-size: 32px;
   font-weight: 700;
@@ -177,6 +186,7 @@
   border-radius: 6px;
   transition: color 0.15s, background 0.15s;
   flex-shrink: 0;
+  margin-left: auto;
 }
 
 #landing-settings-btn:hover {

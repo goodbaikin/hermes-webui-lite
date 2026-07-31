@@ -357,7 +357,9 @@ async function _sendMessageImpl() {
       const data = await api('POST', '/sessions', payload);
       if (data && data.session) {
         state.dispatch({ type: 'SET_ACTIVE_SESSION', payload: data.session.id });
-        localStorage.setItem('activeSessionId', data.session.id);
+        if (!document.body.classList.contains('split-pane-mode')) {
+          localStorage.setItem('activeSessionId', data.session.id);
+        }
         history.replaceState(null, '', '#' + data.session.id);
         $('chat-title').textContent = data.session.title || 'New chat';
         // Wait for _handleSessionSwitch to complete before rendering messages

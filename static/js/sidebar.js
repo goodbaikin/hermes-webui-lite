@@ -141,6 +141,111 @@ export function closeSidebar() {
   state.dispatch({ type: 'SET_SIDEBAR', payload: false });
 }
 
+const LS_KEY_SPLIT_VIEW = 'hermes_split_view';
+
+function _openSplit(url, storedValue, restore = false, command = null) {
+  if (window.self !== window.top || window.innerWidth <= 1024) return;
+  const pane = $('session-split-pane');
+  const frame = $('session-split-frame');
+  if (!pane || !frame) return;
+
+  const canMessage = pane.classList.contains('open') &&
+    pane.dataset.ready === 'true' && command;
+  if (canMessage) {
+    frame.contentWindow.postMessage(command, window.location.origin);
+  } else {
+    pane.dataset.ready = 'false';
+    frame.src = url.toString();
+  }
+  pane.classList.add('open');
+  pane.setAttribute('aria-hidden', 'false');
+  document.body.classList.add('session-split-open');
+  document.body.dataset.activePane = 'right';
+  try { localStorage.setItem(LS_KEY_SPLIT_VIEW, storedValue); } catch (e) {}
+  closeSidebar();
+  if (!restore) $('session-split-close')?.focus();
+}
+
+export function openSessionInSplit(id, restore = false) {
+  if (!id) return;
+  const url = new URL(window.location.href);
+  url.searchParams.set('pane', '1');
+  url.searchParams.delete('landing');
+  url.hash = id;
+  _openSplit(url, id, restore, { type: 'hermes-split-open-session', sessionId: id });
+}
+
+export function openLandingInSplit(restore = false) {
+  const url = new URL(window.location.href);
+  url.searchParams.set('pane', '1');
+  url.searchParams.set('landing', '1');
+  url.hash = '';
+  _openSplit(url, 'landing', restore, { type: 'hermes-split-open-landing' });
+}
+
+export function persistSplitSession(id) {
+  if (!id || !document.body.classList.contains('split-pane-mode')) return;
+  try { localStorage.setItem(LS_KEY_SPLIT_VIEW, id); } catch (e) {}
+}
+
+function _setActivePane(pane) {
+  if (!document.body.classList.contains('session-split-open')) return;
+  document.body.dataset.activePane = pane;
+}
+
+export function initSplitPaneSelection() {
+  const main = $('main');
+  const pane = $('session-split-pane');
+  const frame = $('session-split-frame');
+  if (!main || !pane || !frame) return;
+
+  const activateLeft = (event) => {
+    if (event.target.closest('#sidebar-toggle, #landing-sidebar-toggle')) return;
+    _setActivePane('left');
+  };
+  main.addEventListener('pointerdown', activateLeft);
+  main.addEventListener('focusin', activateLeft);
+  pane.addEventListener('pointerdown', () => _setActivePane('right'));
+  frame.addEventListener('load', () => { pane.dataset.ready = 'true'; });
+  window.addEventListener('message', (event) => {
+    if (event.origin !== window.location.origin ||
+        event.source !== frame.contentWindow ||
+        event.data?.type !== 'hermes-split-pane-active') return;
+    _setActivePane('right');
+  });
+}
+
+export function restoreSessionSplit() {
+  if (window.self !== window.top || window.innerWidth <= 1024) return;
+  let storedValue = null;
+  try { storedValue = localStorage.getItem(LS_KEY_SPLIT_VIEW); } catch (e) {}
+  if (!storedValue) return;
+  if (storedValue === 'landing') {
+    openLandingInSplit(true);
+    return;
+  }
+  const exists = state.sessions.some(s => (s.id || s.session_id) === storedValue);
+  if (exists) {
+    openSessionInSplit(storedValue, true);
+  } else {
+    try { localStorage.removeItem(LS_KEY_SPLIT_VIEW); } catch (e) {}
+  }
+}
+
+export function closeSessionSplit() {
+  const pane = $('session-split-pane');
+  const frame = $('session-split-frame');
+  if (!pane || !frame) return;
+  pane.classList.remove('open');
+  pane.setAttribute('aria-hidden', 'true');
+  frame.src = 'about:blank';
+  delete pane.dataset.ready;
+  document.body.classList.remove('session-split-open');
+  delete document.body.dataset.activePane;
+  try { localStorage.removeItem(LS_KEY_SPLIT_VIEW); } catch (e) {}
+  $('sidebar-toggle')?.focus();
+}
+
 export async function loadSessions() {
   try {
     const data = await api('GET', '/sessions');
@@ -249,8 +354,15 @@ export function filterSessions(text) {
 }
 
 export function createSession() {
+  if (document.body.classList.contains('session-split-open') &&
+      document.body.dataset.activePane === 'right') {
+    openLandingInSplit();
+    return;
+  }
   state.dispatch({ type: 'SET_ACTIVE_SESSION', payload: null });
-  localStorage.removeItem('activeSessionId');
+  if (!document.body.classList.contains('split-pane-mode')) {
+    localStorage.removeItem('activeSessionId');
+  }
   history.replaceState(null, '', '#');
   // Reset landing loading overlay if active
   setLandingLoading(false);
@@ -260,6 +372,11 @@ export function createSession() {
 }
 
 export async function selectSession(id) {
+  if (document.body.classList.contains('session-split-open') &&
+      document.body.dataset.activePane === 'right') {
+    openSessionInSplit(id);
+    return;
+  }
   if (id === state.activeSessionId) {
     closeSidebar();
     return;
@@ -272,7 +389,9 @@ export async function selectSession(id) {
     streamClient.disconnect(currentId);
   }
   state.dispatch({ type: 'SET_ACTIVE_SESSION', payload: id });
-  localStorage.setItem('activeSessionId', id);
+  if (!document.body.classList.contains('split-pane-mode')) {
+    localStorage.setItem('activeSessionId', id);
+  }
   history.replaceState(null, '', '#' + id);
   await renderSessions();
   closeSidebar();

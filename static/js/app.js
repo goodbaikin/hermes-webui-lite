@@ -2,7 +2,7 @@ import { $, escapeHtml, formatMarkdown, debounce, applyHighlight, hideConnection
 import { api } from 'api';
 import { state } from 'store';
 import { streamClient } from 'stream';
-import { toggleSidebar, closeSidebar, renderSessions, selectSession, deleteSession, createSession, filterSessions, getSidebarState, loadSessions, toggleProfileFilterDropdown, closeProfileFilterDropdown, initProfileFilter } from 'sidebar';
+import { toggleSidebar, closeSidebar, closeSessionSplit, initSplitPaneSelection, openLandingInSplit, persistSplitSession, restoreSessionSplit, renderSessions, selectSession, deleteSession, createSession, filterSessions, getSidebarState, loadSessions, toggleProfileFilterDropdown, closeProfileFilterDropdown, initProfileFilter } from 'sidebar';
 import { hideLandingView, showLandingView } from 'views';
 import { loadMessages, clearMessages } from 'messages';
 import { handleKeydown, handleFiles, renderAttachments, removeAttachment, updateSendButton, abortStreaming, onSendButtonClick, resetInputHeight, setLandingLoading, onLandingSend, sendMessage, handlePaste, pollSessionUsage } from 'input';
@@ -198,6 +198,7 @@ state.subscribe((oldState, newState, action) => {
   if (action && action.type === 'SET_ACTIVE_SESSION' && oldState.activeSessionId !== newState.activeSessionId) {
     const id = newState.activeSessionId;
     if (id) {
+      persistSplitSession(id);
       _handleSessionSwitch(id);
     }
   }
@@ -327,7 +328,9 @@ document.addEventListener('stream-finished', async () => {
   }
   if (pendingContinuation && pendingContinuation !== state.activeSessionId) {
     state.dispatch({ type: 'SET_ACTIVE_SESSION', payload: pendingContinuation });
-    localStorage.setItem('activeSessionId', pendingContinuation);
+    if (!document.body.classList.contains('split-pane-mode')) {
+      localStorage.setItem('activeSessionId', pendingContinuation);
+    }
     history.replaceState(null, '', '#' + pendingContinuation);
     await loadMessages({ sessionId: pendingContinuation });
   }
@@ -412,7 +415,11 @@ document.addEventListener('DOMContentLoaded', async function() {
     // (Browser limits concurrent connections to same origin to 6)
     await loadSessions();
     
-    const lastSessionId = location.hash.substring(1) || localStorage.getItem('activeSessionId');
+    const forceLanding = document.body.classList.contains('split-pane-mode') &&
+      new URLSearchParams(location.search).get('landing') === '1';
+    const lastSessionId = forceLanding
+      ? null
+      : location.hash.substring(1) || localStorage.getItem('activeSessionId');
     if (lastSessionId) {
       const found = state.sessions.find(s => s.id === lastSessionId);
       if (found) {
@@ -497,11 +504,34 @@ document.addEventListener('DOMContentLoaded', async function() {
 
     // Wire event listeners
     $('send-btn').addEventListener('click', onSendButtonClick);
+    initSplitPaneSelection();
+
+    if (document.body.classList.contains('split-pane-mode')) {
+      window.addEventListener('message', (event) => {
+        if (event.origin !== window.location.origin || event.source !== window.parent) return;
+        if (event.data?.type === 'hermes-split-open-session' &&
+            typeof event.data.sessionId === 'string' && event.data.sessionId) {
+          selectSession(event.data.sessionId);
+        } else if (event.data?.type === 'hermes-split-open-landing') {
+          createSession();
+        }
+      });
+    }
 
     // New chat button
     const newChatBtn = $('new-chat-btn');
     if (newChatBtn) {
       newChatBtn.addEventListener('click', createSession);
+    }
+
+    ['new-tab-btn', 'landing-new-tab-btn'].forEach(id => {
+      const btn = $(id);
+      if (btn) btn.addEventListener('click', () => openLandingInSplit());
+    });
+
+    const splitCloseBtn = $('session-split-close');
+    if (splitCloseBtn) {
+      splitCloseBtn.addEventListener('click', closeSessionSplit);
     }
 
     const input = $('chat-input');
@@ -735,6 +765,8 @@ document.addEventListener('DOMContentLoaded', async function() {
 
     // Initialize theme picker
     initThemePicker();
+
+    restoreSessionSplit();
 
     // Terminal toggle button — use dynamic import as fallback for module loading issues
     const terminalToggleBtn = document.getElementById('terminal-toggle-btn');

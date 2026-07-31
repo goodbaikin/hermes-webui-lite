@@ -16,6 +16,8 @@ import { storage } from 'storage';
 // Public: app.js の DOMContentLoaded から呼ばれる
 // ============================================================================
 export async function resumeInit() {
+  if (document.body.classList.contains('split-pane-mode') &&
+      new URLSearchParams(location.search).get('landing') === '1') return;
   const activeSessionId = location.hash.substring(1) || localStorage.getItem('activeSessionId');
   if (!activeSessionId) return;
 
@@ -63,7 +65,9 @@ export async function resumeInit() {
 
   // セッションを復元
   state.dispatch({ type: 'SET_ACTIVE_SESSION', payload: sessionId });
-  localStorage.setItem('activeSessionId', sessionId);
+  if (!document.body.classList.contains('split-pane-mode')) {
+    localStorage.setItem('activeSessionId', sessionId);
+  }
   history.replaceState(null, '', '#' + sessionId);
 
   // 不完全なメッセージがあれば復元表示
@@ -102,7 +106,9 @@ export function resumeFromBFCache() {
 
 async function _restoreFromServerState(sessionId, streamState) {
   state.dispatch({ type: 'SET_ACTIVE_SESSION', payload: sessionId });
-  localStorage.setItem('activeSessionId', sessionId);
+  if (!document.body.classList.contains('split-pane-mode')) {
+    localStorage.setItem('activeSessionId', sessionId);
+  }
   history.replaceState(null, '', '#' + sessionId);
 
   const chatEl = document.getElementById('chat-messages');

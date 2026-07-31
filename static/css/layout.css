@@ -300,6 +300,95 @@
   height: 100dvh;
 }
 
+#session-split-pane {
+  display: none;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100dvh;
+  position: relative;
+  border-left: 1px solid var(--border);
+  background: var(--bg);
+}
+
+#session-split-pane.open {
+  display: flex;
+}
+
+body.session-split-open[data-active-pane="left"] #main,
+body.session-split-open[data-active-pane="right"] #session-split-pane {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+body.session-split-open[data-active-pane="left"] #main::after,
+body.session-split-open[data-active-pane="right"] #session-split-pane::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: var(--accent);
+  z-index: 30;
+  pointer-events: none;
+}
+
+#session-split-frame {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: var(--bg);
+}
+
+#session-split-close {
+  position: absolute;
+  z-index: 2;
+  left: -14px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--sidebar);
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 18px;
+  line-height: 1;
+}
+
+#session-split-close:hover,
+#session-split-close:focus-visible {
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+body.session-split-open #terminal-panel,
+body.session-split-open #terminal-toggle-btn,
+body.split-pane-mode #sidebar,
+body.split-pane-mode #sidebar-overlay,
+body.split-pane-mode #terminal-panel,
+body.split-pane-mode #sidebar-toggle,
+body.split-pane-mode #landing-sidebar-toggle,
+body.split-pane-mode #terminal-toggle-btn,
+body.split-pane-mode #new-tab-btn,
+body.split-pane-mode #landing-new-tab-btn {
+  display: none !important;
+}
+
+body.split-pane-mode #main {
+  width: 100%;
+  margin-left: 0 !important;
+}
+
+@media (max-width: 1024px) {
+  #new-tab-btn,
+  #landing-new-tab-btn,
+  #session-split-pane {
+    display: none !important;
+  }
+}
+
 #chat-header {
   padding: 12px 16px;
   border-bottom: 1px solid var(--border);
@@ -347,6 +436,27 @@
   align-items: center;
   gap: 8px;
   margin-left: auto;
+}
+
+#new-tab-btn,
+#landing-new-tab-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 6px;
+  border-radius: 4px;
+}
+
+#new-tab-btn:hover,
+#new-tab-btn:focus-visible,
+#landing-new-tab-btn:hover,
+#landing-new-tab-btn:focus-visible {
+  color: var(--text);
+  background: rgba(255,255,255,0.05);
 }
 
 #model-picker {
