@@ -51,55 +51,81 @@ body {
   background-size: 40px 40px;
 }
 
-/* Theme: none (plain dark) */
-body.theme-none {
-  background-image: none;
-}
-
-/* Theme: grid (default) */
-body.theme-grid {
+/* Theme: Matrix green */
+body.theme-matrix {
+  --bg: #020b06;
+  --sidebar: #06110b;
+  --surface: #0a1a10;
+  --text: #b8f7c8;
+  --muted: #579568;
+  --accent: #00ff66;
+  --border: #174d2a;
+  --user-bg: #020b06;
+  --assistant-bg: #06150d;
+  --input-bg: #081b10;
+  --code-bg: #010704;
+  --code-text: #64ff93;
+  --tool-title: #a6ff4d;
+  --primary: #00ff66;
+  --label: #579568;
+  --prompt: #00ff66;
   background-image:
-    linear-gradient(rgba(255,255,255,0.05) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255,255,255,0.05) 1px, transparent 1px);
-  background-size: 40px 40px;
-}
-
-/* Theme: grid-dense */
-body.theme-grid-dense {
-  background-image:
-    linear-gradient(rgba(255,255,255,0.05) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255,255,255,0.05) 1px, transparent 1px);
-  background-size: 20px 20px;
-}
-
-/* Theme: dot */
-body.theme-dot {
-  background-image: radial-gradient(rgba(255,255,255,0.12) 1px, transparent 1px);
-  background-size: 24px 24px;
-}
-
-/* Theme: dot-glow */
-body.theme-dot-glow {
-  background-image: radial-gradient(rgba(25,195,125,0.15) 1px, transparent 1px);
+    linear-gradient(rgba(0,255,102,0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0,255,102,0.07) 1px, transparent 1px);
   background-size: 32px 32px;
 }
 
-/* Theme: scanline (CRT effect) */
-body.theme-scanline {
+/* Theme: cyber neon */
+body.theme-neon {
+  --bg: #070817;
+  --sidebar: #0c0b1f;
+  --surface: #15122c;
+  --text: #e7faff;
+  --muted: #7783ad;
+  --accent: #00f5ff;
+  --border: #30396c;
+  --user-bg: #070817;
+  --assistant-bg: #0d1024;
+  --input-bg: #11142d;
+  --code-bg: #050611;
+  --code-text: #ff5bd9;
+  --tool-title: #ffe66d;
+  --primary: #ff3bd4;
+  --label: #8290bd;
+  --prompt: #00f5ff;
+  background-image:
+    radial-gradient(circle at 15% 20%, rgba(255,59,212,0.14), transparent 28%),
+    linear-gradient(rgba(0,245,255,0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0,245,255,0.05) 1px, transparent 1px);
+  background-size: auto, 36px 36px, 36px 36px;
+}
+
+/* Theme: amber terminal */
+body.theme-amber {
+  --bg: #0d0902;
+  --sidebar: #151005;
+  --surface: #211806;
+  --text: #ffe3a3;
+  --muted: #a17a35;
+  --accent: #ffb000;
+  --border: #5a4010;
+  --user-bg: #0d0902;
+  --assistant-bg: #171104;
+  --input-bg: #201706;
+  --code-bg: #080500;
+  --code-text: #ffc247;
+  --tool-title: #ffd36a;
+  --primary: #ffb000;
+  --label: #a17a35;
+  --prompt: #ffb000;
   background-image: repeating-linear-gradient(
     0deg,
     transparent,
-    transparent 2px,
-    rgba(0,0,0,0.15) 2px,
-    rgba(0,0,0,0.15) 4px
+    transparent 3px,
+    rgba(255,176,0,0.035) 3px,
+    rgba(255,176,0,0.035) 4px
   );
   background-size: 100% 4px;
-}
-
-/* Theme: hex (honeycomb) */
-body.theme-hex {
-  background-color: var(--bg);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='49' viewBox='0 0 28 49'%3E%3Cg fill-rule='evenodd'%3E%3Cg fill='%23ffffff' fill-opacity='0.03'%3E%3Cpath d='M13.99 9.25l13 7.5v15l-13 7.5L1 31.75v-15l12.99-7.5zM3 17.9v12.7l10.99 6.34 11-6.35V17.9l-11-6.34L3 17.9zM0 15l12.98-7.5V0h-2v6.35L0 12.69v2.3zm0 18.5L12.98 41v8h-2v-6.85L0 35.81v-2.3zM15 0v7.5L27.99 15H28v-2.31h-.01L17 6.35V0h-2zm0 49v-8l12.99-7.5H28v2.31h-.01L17 42.15V49h-2z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
 }
 
 body { display: flex; }

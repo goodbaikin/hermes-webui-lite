@@ -12,7 +12,7 @@ import { initModelPicker } from 'model-picker';
 import { initProfilePicker } from 'profile-picker';
 import { initSessionModelPicker } from 'session-model-picker';
 import { initInspector } from 'inspector';
-import { openSettingsModal, closeSettingsModal, registerServiceWorker, initNotification, notifyStreamComplete, notifyStreamError } from 'settings';
+import { settings, openSettingsModal, closeSettingsModal, registerServiceWorker, initNotification, notifyStreamComplete, notifyStreamError } from 'settings';
 import { restoreStreamingDOM } from 'stream-restore';
 import { connection } from 'connection';
 import { storage } from 'storage';
@@ -828,9 +828,7 @@ document.addEventListener('DOMContentLoaded', async function() {
 // THEME PICKER
 // ============================================================================
 function initThemePicker() {
-  // Load saved theme
-  const savedTheme = localStorage.getItem('hermes_settings_theme') || localStorage.getItem('hermes-theme') || 'grid';
-  applyTheme(savedTheme);
+  applyTheme(settings.theme);
 }
 
 function setupThemePicker(trigger, dropdown) {
@@ -858,7 +856,7 @@ function setupThemePicker(trigger, dropdown) {
 function applyTheme(theme) {
   const body = document.body;
   // Remove all theme classes
-  body.classList.remove('theme-none', 'theme-grid', 'theme-grid-dense', 'theme-dot', 'theme-dot-glow', 'theme-scanline', 'theme-hex');
+  body.classList.remove('theme-matrix', 'theme-neon', 'theme-amber');
   // Add selected theme class
   body.classList.add('theme-' + theme);
 

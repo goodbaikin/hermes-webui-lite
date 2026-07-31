@@ -12,7 +12,7 @@ const DEFAULTS = {
   notifyOnComplete: true,
   notifyOnError: true,
   notifySound: false,
-  theme: 'grid',
+  theme: 'matrix',
 };
 
 function _load(key) {
@@ -40,7 +40,10 @@ export const settings = {
   set notifyOnError(v) { _save('notifyOnError', v); },
   get notifySound() { return _load('notifySound'); },
   set notifySound(v) { _save('notifySound', v); },
-  get theme() { return _load('theme'); },
+  get theme() {
+    const theme = _load('theme');
+    return ['matrix', 'neon', 'amber'].includes(theme) ? theme : DEFAULTS.theme;
+  },
   set theme(v) { _save('theme', v); },
 };
 
@@ -307,15 +310,11 @@ function _buildModelOptionsHtml() {
 
 function _buildThemeOptionsHtml() {
   const themes = [
-    { key: 'none', label: 'None' },
-    { key: 'grid', label: 'Grid' },
-    { key: 'grid-dense', label: 'Dense' },
-    { key: 'dot', label: 'Dot' },
-    { key: 'dot-glow', label: 'Glow' },
-    { key: 'scanline', label: 'CRT' },
-    { key: 'hex', label: 'Hex' },
+    { key: 'matrix', label: 'Matrix' },
+    { key: 'neon', label: 'Neon' },
+    { key: 'amber', label: 'Amber' },
   ];
-  const current = settings.theme || 'grid';
+  const current = settings.theme;
   return themes.map(t => `
     <div class="settings-theme-option${t.key === current ? ' selected' : ''}" data-theme="${t.key}">
       <div class="settings-theme-preview theme-preview-${t.key}"></div>
@@ -445,7 +444,7 @@ function _wireSettingsEvents() {
 
 function _applyTheme(theme) {
   const body = document.body;
-  body.classList.remove('theme-none', 'theme-grid', 'theme-grid-dense', 'theme-dot', 'theme-dot-glow', 'theme-scanline', 'theme-hex');
+  body.classList.remove('theme-matrix', 'theme-neon', 'theme-amber');
   body.classList.add('theme-' + theme);
 }
 
