@@ -290,26 +290,42 @@
   color: var(--text);
 }
 
-/* Theme preview backgrounds */
+/* Color previews */
 .theme-preview-matrix {
-  background-color: #020b06;
-  background-image:
-    linear-gradient(rgba(0,255,102,0.18) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(0,255,102,0.18) 1px, transparent 1px);
-  background-size: 8px 8px;
+  background: linear-gradient(135deg, #020b06 0 58%, #00ff66 58%);
 }
 
 .theme-preview-neon {
-  background-color: #070817;
-  background-image:
-    radial-gradient(circle at 20% 20%, rgba(255,59,212,0.5), transparent 45%),
-    linear-gradient(135deg, transparent 48%, rgba(0,245,255,0.65) 49%, rgba(0,245,255,0.65) 51%, transparent 52%);
+  background: linear-gradient(135deg, #070817 0 50%, #ff3bd4 50% 75%, #00f5ff 75%);
 }
 
 .theme-preview-amber {
-  background-color: #0d0902;
+  background: linear-gradient(135deg, #0d0902 0 58%, #ffb000 58%);
+}
+
+/* Background previews */
+.pattern-preview-none {
+  background: #111;
+}
+
+.pattern-preview-grid {
+  background-color: #111;
+  background-image:
+    linear-gradient(rgba(255,255,255,0.2) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,0.2) 1px, transparent 1px);
+  background-size: 8px 8px;
+}
+
+.pattern-preview-dots {
+  background-color: #111;
+  background-image: radial-gradient(rgba(255,255,255,0.35) 1px, transparent 1px);
+  background-size: 7px 7px;
+}
+
+.pattern-preview-scanlines {
+  background-color: #111;
   background-image: repeating-linear-gradient(
-    0deg, transparent, transparent 2px, rgba(255,176,0,0.2) 2px, rgba(255,176,0,0.2) 3px
+    0deg, transparent, transparent 2px, rgba(255,255,255,0.18) 2px, rgba(255,255,255,0.18) 3px
   );
 }
 

@@ -13,6 +13,7 @@ const DEFAULTS = {
   notifyOnError: true,
   notifySound: false,
   theme: 'matrix',
+  pattern: 'none',
 };
 
 function _load(key) {
@@ -45,6 +46,11 @@ export const settings = {
     return ['matrix', 'neon', 'amber'].includes(theme) ? theme : DEFAULTS.theme;
   },
   set theme(v) { _save('theme', v); },
+  get pattern() {
+    const pattern = _load('pattern');
+    return ['none', 'grid', 'dots', 'scanlines'].includes(pattern) ? pattern : DEFAULTS.pattern;
+  },
+  set pattern(v) { _save('pattern', v); },
 };
 
 // ============================================================================
@@ -169,9 +175,16 @@ function _renderSettingsContent() {
     </div>
 
     <div class="settings-section">
-      <h3 class="settings-section-title">Theme</h3>
+      <h3 class="settings-section-title">Color</h3>
       <div class="settings-theme-grid">
         ${_buildThemeOptionsHtml()}
+      </div>
+    </div>
+
+    <div class="settings-section">
+      <h3 class="settings-section-title">Background</h3>
+      <div class="settings-theme-grid">
+        ${_buildPatternOptionsHtml()}
       </div>
     </div>
 
@@ -316,9 +329,25 @@ function _buildThemeOptionsHtml() {
   ];
   const current = settings.theme;
   return themes.map(t => `
-    <div class="settings-theme-option${t.key === current ? ' selected' : ''}" data-theme="${t.key}">
+    <div class="settings-theme-option settings-color-option${t.key === current ? ' selected' : ''}" data-theme="${t.key}">
       <div class="settings-theme-preview theme-preview-${t.key}"></div>
       <span class="settings-theme-label">${t.label}</span>
+    </div>
+  `).join('');
+}
+
+function _buildPatternOptionsHtml() {
+  const patterns = [
+    { key: 'none', label: 'None' },
+    { key: 'grid', label: 'Grid' },
+    { key: 'dots', label: 'Dots' },
+    { key: 'scanlines', label: 'Scanlines' },
+  ];
+  const current = settings.pattern;
+  return patterns.map(p => `
+    <div class="settings-theme-option settings-pattern-option${p.key === current ? ' selected' : ''}" data-pattern="${p.key}">
+      <div class="settings-theme-preview pattern-preview-${p.key}"></div>
+      <span class="settings-theme-label">${p.label}</span>
     </div>
   `).join('');
 }
@@ -401,17 +430,28 @@ function _wireSettingsEvents() {
     });
   }
 
-  // Theme selection
-  document.querySelectorAll('.settings-theme-option').forEach(el => {
+  // Color selection
+  document.querySelectorAll('.settings-color-option').forEach(el => {
     el.addEventListener('click', () => {
       const theme = el.dataset.theme;
       settings.theme = theme;
       _applyTheme(theme);
-      document.querySelectorAll('.settings-theme-option').forEach(o => o.classList.remove('selected'));
+      document.querySelectorAll('.settings-color-option').forEach(o => o.classList.remove('selected'));
       el.classList.add('selected');
       // Update header theme picker dropdown too
       document.querySelectorAll('#theme-picker-dropdown .theme-option, #landing-theme-picker-dropdown .theme-option')
         .forEach(o => o.classList.toggle('active', o.dataset.theme === theme));
+    });
+  });
+
+  // Background pattern selection
+  document.querySelectorAll('.settings-pattern-option').forEach(el => {
+    el.addEventListener('click', () => {
+      const pattern = el.dataset.pattern;
+      settings.pattern = pattern;
+      _applyPattern(pattern);
+      document.querySelectorAll('.settings-pattern-option').forEach(o => o.classList.remove('selected'));
+      el.classList.add('selected');
     });
   });
 
@@ -446,6 +486,12 @@ function _applyTheme(theme) {
   const body = document.body;
   body.classList.remove('theme-matrix', 'theme-neon', 'theme-amber');
   body.classList.add('theme-' + theme);
+}
+
+function _applyPattern(pattern) {
+  const body = document.body;
+  body.classList.remove('pattern-none', 'pattern-grid', 'pattern-dots', 'pattern-scanlines');
+  body.classList.add('pattern-' + pattern);
 }
 
 // ============================================================================

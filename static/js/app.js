@@ -829,6 +829,7 @@ document.addEventListener('DOMContentLoaded', async function() {
 // ============================================================================
 function initThemePicker() {
   applyTheme(settings.theme);
+  applyPattern(settings.pattern);
 }
 
 function setupThemePicker(trigger, dropdown) {
@@ -867,4 +868,10 @@ function applyTheme(theme) {
       opt.classList.toggle('active', opt.dataset.theme === theme);
     });
   }
+}
+
+function applyPattern(pattern) {
+  const body = document.body;
+  body.classList.remove('pattern-none', 'pattern-grid', 'pattern-dots', 'pattern-scanlines');
+  body.classList.add('pattern-' + pattern);
 }
