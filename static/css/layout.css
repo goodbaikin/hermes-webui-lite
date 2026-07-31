@@ -381,7 +381,7 @@ body.split-pane-mode #main {
   margin-left: 0 !important;
 }
 
-@media (max-width: 1024px) {
+@media (max-width: 768px) {
   #new-tab-btn,
   #landing-new-tab-btn,
   #session-split-pane {

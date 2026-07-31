@@ -144,7 +144,7 @@ export function closeSidebar() {
 const LS_KEY_SPLIT_VIEW = 'hermes_split_view';
 
 function _openSplit(url, storedValue, restore = false, command = null) {
-  if (window.self !== window.top || window.innerWidth <= 1024) return;
+  if (window.self !== window.top || window.innerWidth <= 768) return;
   const pane = $('session-split-pane');
   const frame = $('session-split-frame');
   if (!pane || !frame) return;
@@ -216,7 +216,7 @@ export function initSplitPaneSelection() {
 }
 
 export function restoreSessionSplit() {
-  if (window.self !== window.top || window.innerWidth <= 1024) return;
+  if (window.self !== window.top || window.innerWidth <= 768) return;
   let storedValue = null;
   try { storedValue = localStorage.getItem(LS_KEY_SPLIT_VIEW); } catch (e) {}
   if (!storedValue) return;
