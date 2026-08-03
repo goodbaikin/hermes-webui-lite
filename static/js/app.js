@@ -18,6 +18,7 @@ import { connection } from 'connection';
 import { storage } from 'storage';
 import { resumeInit, resumeFromBFCache, restartStream } from 'resume';
 import { notify } from 'notify';
+import { initPet } from 'pet';
 
 // ============================================================================
 // SERVER-CLIENT SYNC — Periodic polling to keep streaming state in sync
@@ -818,6 +819,8 @@ document.addEventListener('DOMContentLoaded', async function() {
 
     // Initialize notification system
     initNotification();
+
+    initPet();
   } catch (e) {
     console.error(e);
     document.body.style.visibility = 'visible';

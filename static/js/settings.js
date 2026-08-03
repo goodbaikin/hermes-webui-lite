@@ -12,6 +12,7 @@ const DEFAULTS = {
   notifyOnComplete: true,
   notifyOnError: true,
   notifySound: false,
+  petEnabled: true,
   theme: 'matrix',
   pattern: 'none',
 };
@@ -41,6 +42,8 @@ export const settings = {
   set notifyOnError(v) { _save('notifyOnError', v); },
   get notifySound() { return _load('notifySound'); },
   set notifySound(v) { _save('notifySound', v); },
+  get petEnabled() { return _load('petEnabled'); },
+  set petEnabled(v) { _save('petEnabled', v); },
   get theme() {
     const theme = _load('theme');
     return ['matrix', 'neon', 'amber'].includes(theme) ? theme : DEFAULTS.theme;
@@ -185,6 +188,20 @@ function _renderSettingsContent() {
       <h3 class="settings-section-title">Background</h3>
       <div class="settings-theme-grid">
         ${_buildPatternOptionsHtml()}
+      </div>
+    </div>
+
+    <div class="settings-section">
+      <h3 class="settings-section-title">Pet</h3>
+      <div class="settings-row">
+        <label class="settings-label" for="setting-pet-enabled">
+          <span>Hermes companion</span>
+          <span class="settings-desc">Show an animated agent status pet</span>
+        </label>
+        <label class="settings-toggle">
+          <input type="checkbox" id="setting-pet-enabled" ${settings.petEnabled ? 'checked' : ''}>
+          <span class="settings-toggle-slider"></span>
+        </label>
       </div>
     </div>
 
@@ -467,6 +484,14 @@ function _wireSettingsEvents() {
   const notifySound = document.getElementById('setting-notify-sound');
   if (notifySound) {
     notifySound.addEventListener('change', () => { settings.notifySound = notifySound.checked; });
+  }
+
+  const petEnabled = document.getElementById('setting-pet-enabled');
+  if (petEnabled) {
+    petEnabled.addEventListener('change', () => {
+      settings.petEnabled = petEnabled.checked;
+      document.dispatchEvent(new CustomEvent('pet-setting-changed'));
+    });
   }
 
   // Request notification permission
