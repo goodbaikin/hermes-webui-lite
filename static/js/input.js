@@ -10,7 +10,7 @@ import { renderMessage } from 'messages';
 export function handleKeydown(e) {
   if (e.key === 'Enter' && !e.shiftKey) {
     e.preventDefault();
-    onSendButtonClick();
+    sendMessage();
   }
 }
 

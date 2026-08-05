@@ -333,15 +333,21 @@ export function renderMessage(m) {
       "</div>";
   }
 
-  // Copy button for assistant messages (appended at end, data-content for safe retrieval)
-  let copyButtonHtml = "";
+  // Assistant message actions
+  let actionButtonsHtml = "";
   if (role === "assistant" && content && content.trim()) {
-    copyButtonHtml =
+    const rewindButtonHtml = m.id != null && !(m.tool_calls && m.tool_calls.length)
+      ? '<button class="rewind-btn" title="ここまで巻き戻す" aria-label="ここまで巻き戻す" data-message-id="' + escapeHtml(String(m.id)) + '">' +
+        '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">' +
+        '<path d="M3 12a9 9 0 1 0 3-6.7"></path><path d="M3 4v8h8"></path>' +
+        '</svg></button>'
+      : '';
+    actionButtonsHtml = '<div class="message-actions">' +
       '<button class="copy-btn" title="Copy markdown" data-copy-content="">' +
       '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">' +
       '<rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>' +
       '<path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>' +
-      '</svg></button>';
+      '</svg></button>' + rewindButtonHtml + '</div>';
   }
 
   return (
@@ -356,7 +362,7 @@ export function renderMessage(m) {
     '<div class="content">' +
     htmlContent +
     attachmentHtml +
-    copyButtonHtml +
+    actionButtonsHtml +
     "</div>" +
     "</div></div>"
   );

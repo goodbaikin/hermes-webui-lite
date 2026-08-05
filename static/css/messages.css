@@ -61,10 +61,16 @@
   position: relative;
 }
 
-/* Copy button */
-.copy-btn {
-  display: block;
+/* Message actions */
+.message-actions {
+  display: flex;
+  gap: 2px;
   margin-top: 6px;
+}
+
+.copy-btn,
+.rewind-btn {
+  display: block;
   background: transparent;
   border: none;
   color: var(--muted);
@@ -76,11 +82,13 @@
   line-height: 1;
 }
 
-.message-wrap.assistant:hover .copy-btn {
+.message-wrap.assistant:hover .copy-btn,
+.message-wrap.assistant:hover .rewind-btn {
   opacity: 1;
 }
 
-.copy-btn:hover {
+.copy-btn:hover,
+.rewind-btn:hover {
   background: rgba(255,255,255,0.08);
   color: var(--text);
 }
@@ -90,7 +98,8 @@
 }
 
 @media (hover: none) {
-  .copy-btn {
+  .copy-btn,
+  .rewind-btn {
     opacity: 0.5;
   }
 }

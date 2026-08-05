@@ -664,8 +664,27 @@ document.addEventListener('DOMContentLoaded', async function() {
         }, 200);
       });
 
-      // Copy button delegation — safe, no inline JS
-      chatMessages.addEventListener('click', function(e) {
+      // Message action delegation — safe, no inline JS
+      chatMessages.addEventListener('click', async function(e) {
+        const rewindBtn = e.target.closest('.rewind-btn');
+        if (rewindBtn) {
+          if (!confirm('この返答まで巻き戻しますか？ 元のチャットは残ります。')) return;
+          rewindBtn.disabled = true;
+          try {
+            const data = await api('POST', '/sessions/' + state.activeSessionId + '/fork', {
+              message_id: rewindBtn.dataset.messageId
+            });
+            if (data?.session?.id) {
+              await loadSessions();
+              await selectSession(data.session.id);
+            }
+          } catch (err) {
+            console.error('Rewind failed:', err);
+            rewindBtn.disabled = false;
+          }
+          return;
+        }
+
         const btn = e.target.closest('.copy-btn');
         if (!btn) return;
         const wrap = btn.closest('.message-wrap.assistant');
