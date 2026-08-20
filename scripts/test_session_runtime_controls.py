@@ -8,6 +8,7 @@ SESSION_PICKER = (ROOT / "static/js/session-model-picker.js").read_text()
 MODEL_PICKER = (ROOT / "static/js/model-picker.js").read_text()
 STATUSBAR = (ROOT / "static/js/statusbar.js").read_text()
 INSPECTOR = (ROOT / "static/js/inspector.js").read_text()
+INPUT = (ROOT / "static/js/input.js").read_text()
 APP = (ROOT / "static/js/app.js").read_text()
 STORE = (ROOT / "static/js/store.js").read_text()
 SIDEBAR = (ROOT / "static/js/sidebar.js").read_text()
@@ -72,6 +73,13 @@ def test_execution_inspector_is_wired_to_the_status_context():
     assert '@media (max-width: 640px)' in STATUSBAR_CSS
 
 
+def test_status_context_uses_effective_inspector_usage():
+    method = _function(INPUT, "pollSessionUsage")
+    assert "'/inspector'" in method
+    assert "usage.context_max" in method
+    assert "'/available-models'" not in INPUT
+
+
 if __name__ == "__main__":
     for test in (
         test_reasoning_patch_does_not_pin_the_current_model,
@@ -80,6 +88,7 @@ if __name__ == "__main__":
         test_landing_runtime_controls_follow_the_input,
         test_profile_picker_follows_the_selected_session,
         test_execution_inspector_is_wired_to_the_status_context,
+        test_status_context_uses_effective_inspector_usage,
     ):
         test()
         print(f"PASS {test.__name__}")

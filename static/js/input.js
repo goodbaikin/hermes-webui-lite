@@ -480,71 +480,30 @@ export function handlePaste(e) {
 }
 
 // ============================================================================
-// SESSION USAGE POLLING — fetch context window from /api/available-models
+// SESSION USAGE POLLING — use the effective values reported by the inspector
 // ============================================================================
 let _usagePollTimer = null;
-let _modelContextCache = {}; // { modelId: contextWindow }
-
-async function fetchModelContextWindow(modelId) {
-  if (!modelId) return 128000;
-  if (_modelContextCache[modelId]) return _modelContextCache[modelId];
-  try {
-    const data = await api('GET', '/available-models');
-    if (data && data.models) {
-      for (const m of data.models) {
-        if (m.id === modelId && m.context_window) {
-          _modelContextCache[m.id] = m.context_window;
-          return m.context_window;
-        }
-      }
-    }
-  } catch (e) {
-    // silent fail — fall through to heuristic
-  }
-  // Fallback heuristic
-  const m = modelId.toLowerCase();
-  if (m.includes('claude')) return 200000;
-  if (m.includes('kimi')) return 262144;
-  if (m.includes('deepseek')) return 1000000;
-  if (m.includes('gemini')) return 1048576;
-  if (m.includes('gpt-4')) return 128000;
-  if (m.includes('gpt-5')) return 400000;
-  return 128000;
-}
 
 export function pollSessionUsage(sessionId) {
   if (_usagePollTimer) clearInterval(_usagePollTimer);
 
-  // Listen for WebSocket-pushed session data first
-  const wsHandler = (e) => {
-    const data = e.detail;
-    const session = data && data.session ? data.session : data;
-    const used = session ? Number(session.current_prompt_tokens || session.input_tokens || 0) : 0;
-    if (used > 0) {
-      const model = (session.model_config && session.model_config.model) || session.model || '';
-      fetchModelContextWindow(model).then(max => {
-        const pct = Math.min(100, Math.round((used / max) * 100));
-        updateStatusContext(used, max, pct);
-      });
-    }
-  };
-  document.addEventListener('ws-session', wsHandler);
-
-  // Fallback: periodic HTTP polling
   async function fetchUsage() {
     try {
-      const data = await api('GET', '/sessions/' + sessionId);
-      const session = data && data.session ? data.session : data;
-      const used = session ? Number(session.current_prompt_tokens || session.input_tokens || 0) : 0;
-      if (used > 0) {
-        const model = (session.model_config && session.model_config.model) || session.model || '';
-        const max = await fetchModelContextWindow(model);
-        const pct = Math.min(100, Math.round((used / max) * 100));
-        updateStatusContext(used, max, pct);
-      }
+      const data = await api('GET', '/sessions/' + encodeURIComponent(sessionId) + '/inspector');
+      const usage = data && data.usage ? data.usage : {};
+      const max = Number(usage.context_max || 0);
+      if (max > 0) updateStatusContext(
+        Number(usage.context_used || 0),
+        max,
+        Number(usage.context_percent || 0),
+      );
     } catch (e) {
     }
   }
+
+  // Refresh immediately when session data is pushed, with periodic polling as fallback.
+  const wsHandler = () => { fetchUsage(); };
+  document.addEventListener('ws-session', wsHandler);
 
   fetchUsage();
   _usagePollTimer = setInterval(fetchUsage, 3000);
