@@ -152,13 +152,11 @@ window.notify = notify;
 // ============================================================================
 state.subscribe((oldState, newState, action) => {
   // Update send button when streaming state or attachments change
-  const streamingChanged = oldState.isStreaming !== newState.isStreaming;
+  const streamingChanged = action.type === 'STREAMING_START' || action.type === 'STREAMING_END';
   const attachmentsChanged = oldState.attachments?.length !== newState.attachments?.length;
-  const activeStreamingChanged = oldState.streamingSessions?.size !== newState.streamingSessions?.size ||
-    (oldState.activeSessionId !== newState.activeSessionId &&
-     oldState.streamingSessions?.has(oldState.activeSessionId) !== newState.streamingSessions?.has(newState.activeSessionId));
+  const activeSessionChanged = oldState.activeSessionId !== newState.activeSessionId;
 
-  if (streamingChanged || attachmentsChanged || activeStreamingChanged) {
+  if (streamingChanged || attachmentsChanged || activeSessionChanged) {
     updateSendButton('chat');
     updateSendButton('landing');
   }
@@ -637,9 +635,9 @@ document.addEventListener('DOMContentLoaded', async function() {
     const chatMessages = $('chat-messages');
     if (chatMessages) {
       let scrollTimeout;
+      let shouldAutoScroll = true;
       const scrollObserver = new MutationObserver(function(mutations) {
-        const isNearBottom = chatMessages.scrollHeight - chatMessages.scrollTop - chatMessages.clientHeight < 100;
-        if (isNearBottom) {
+        if (shouldAutoScroll) {
           // Debounce scroll to handle rapid DOM changes (images, highlights, tool cards)
           clearTimeout(scrollTimeout);
           scrollTimeout = setTimeout(() => {
@@ -654,6 +652,7 @@ document.addEventListener('DOMContentLoaded', async function() {
       // Infinite scroll: load older messages when scrolling near top
       let _scrollDebounce;
       chatMessages.addEventListener('scroll', function() {
+        shouldAutoScroll = chatMessages.scrollHeight - chatMessages.scrollTop - chatMessages.clientHeight < 100;
         clearTimeout(_scrollDebounce);
         _scrollDebounce = setTimeout(() => {
           if (chatMessages.scrollTop < 100) {
