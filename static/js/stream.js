@@ -187,19 +187,34 @@ class StreamClient {
         break;
 
       case 'assistant.completed':
-        if (data && data.interrupted) {
-          // Server reports the stream was interrupted — treat as done, not error
-          this._fireDone();
-        } else if (data && data.failed) {
-          this._fireError(new Error(data.error || data.content || 'Agent run failed'));
-        } else if (data && data.partial) {
-          this._fireError(new Error(data.error || 'Partial response'));
-        } else {
-          this._fireDone();
+        if (data?.work_receipt) {
+          document.dispatchEvent(new CustomEvent('work-receipt-updated', {
+            detail: { session_id: data.session_id, receipt: data.work_receipt }
+          }));
         }
+        // The API Server emits run.completed/run.failed after optional goal
+        // evaluation. Keep this socket open until that terminal event arrives.
+        break;
+
+      case 'goal.evaluating':
+        document.dispatchEvent(new CustomEvent('goal-evaluating', { detail: data || {} }));
+        break;
+
+      case 'session.control.updated':
+        document.dispatchEvent(new CustomEvent('session-control-stream-update', { detail: data || {} }));
         break;
 
       case 'run.completed':
+        if (data?.work_receipt) {
+          document.dispatchEvent(new CustomEvent('work-receipt-updated', {
+            detail: { session_id: data.session_id, receipt: data.work_receipt }
+          }));
+        }
+        if (data?.control) {
+          document.dispatchEvent(new CustomEvent('session-control-stream-update', {
+            detail: { session_id: data.session_id, control: data.control }
+          }));
+        }
         // usage情報があればstatusbarに渡す
         if (data && data.usage && cb.onUsage) {
           cb.onUsage(data.usage);
@@ -215,6 +230,11 @@ class StreamClient {
       case 'run.failed':
       case 'run.cancelled':
       case 'run.error':
+        if (data?.work_receipt) {
+          document.dispatchEvent(new CustomEvent('work-receipt-updated', {
+            detail: { session_id: data.session_id, receipt: data.work_receipt }
+          }));
+        }
         this._fireError(new Error(data.error || event));
         break;
 

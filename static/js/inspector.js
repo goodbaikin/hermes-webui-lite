@@ -2,6 +2,7 @@
 // EXECUTION INSPECTOR — read-only view of the active session runtime
 // ============================================================================
 import { api } from 'api';
+import { sendMessage } from 'input';
 import { state } from 'store';
 import { escapeHtml } from 'utils';
 
@@ -9,6 +10,8 @@ let _modal = null;
 let _content = null;
 let _activeRequest = 0;
 let _initialized = false;
+let _lastInspectorData = null;
+let _control = null;
 
 function fmtNumber(value) {
   const n = Number(value || 0);
@@ -96,7 +99,70 @@ function renderTools(latestTurn) {
   }).join('');
 }
 
-function renderInspector(data) {
+function renderGoal(control, isRunning) {
+  const goal = control?.goal;
+  const contract = goal?.contract || {};
+  const disabled = isRunning ? ' disabled' : '';
+  const field = (name, label, value, rows = 2) => `
+    <label class="goal-field"><span>${label}</span>
+      <textarea data-goal-field="${name}" rows="${rows}"${disabled}>${escapeHtml(value || '')}</textarea>
+    </label>`;
+  const actions = goal ? `
+    <button type="button" data-goal-action="save"${disabled}>Save</button>
+    <button type="button" data-goal-action="${goal.status === 'paused' ? 'resume' : 'pause'}"${disabled}>${goal.status === 'paused' ? 'Resume' : 'Pause'}</button>
+    ${goal.status === 'active' && control?.continuation_prompt ? `<button type="button" class="primary" data-goal-action="continue"${disabled}>Continue</button>` : ''}
+    <button type="button" class="danger" data-goal-action="clear"${disabled}>Clear</button>` : `
+    <button type="button" class="primary" data-goal-action="save"${disabled}>Set goal</button>`;
+  const stateText = goal
+    ? `${goal.status} · ${fmtNumber(goal.turns_used)}/${fmtNumber(goal.max_turns)} turns`
+    : 'No standing goal';
+  return `<section class="inspector-section inspector-goal">
+    <div class="inspector-section-title"><span>Goal</span><small>${escapeHtml(stateText)}</small></div>
+    ${field('title', 'Objective', goal?.title || '', 2)}
+    <details${goal ? '' : ' open'}>
+      <summary>Completion contract</summary>
+      ${field('outcome', 'Outcome', contract.outcome)}
+      ${field('verification', 'Verification', contract.verification)}
+      ${field('constraints', 'Constraints', contract.constraints)}
+      ${field('boundaries', 'Boundaries', contract.boundaries)}
+      ${field('stop_when', 'Stop when blocked', contract.stop_when)}
+    </details>
+    ${goal?.last_reason ? `<div class="goal-decision"><strong>${escapeHtml(goal.last_verdict || 'status')}</strong><span>${escapeHtml(goal.last_reason)}</span></div>` : ''}
+    ${control?.decision?.message ? `<div class="goal-decision"><span>${escapeHtml(control.decision.message)}</span></div>` : ''}
+    <div class="goal-actions">${actions}</div>
+    ${isRunning ? '<div class="inspector-empty">Goal controls unlock when the current turn finishes.</div>' : ''}
+  </section>`;
+}
+
+function renderReceipt(control) {
+  const receipt = control?.work_receipt;
+  if (!receipt) {
+    return `<section class="inspector-section">
+      <div class="inspector-section-title">Work receipt</div>
+      <div class="inspector-empty">No recorded work receipt for this session.</div>
+    </section>`;
+  }
+  const verification = receipt.verification || {};
+  const evidence = verification.evidence || {};
+  const paths = Array.isArray(receipt.changed_paths) ? receipt.changed_paths : [];
+  const failures = receipt.failed_mutations && typeof receipt.failed_mutations === 'object'
+    ? Object.entries(receipt.failed_mutations)
+    : [];
+  return `<section class="inspector-section inspector-receipt">
+    <div class="inspector-section-title"><span>Work receipt</span><span class="receipt-status ${escapeHtml(verification.status || 'unknown')}">${escapeHtml(verification.status || 'unknown')}</span></div>
+    <div class="inspector-usage-grid">
+      ${usageItem('Turn', receipt.turn_completed ? 'complete' : 'incomplete')}
+      ${usageItem('Verification', verification.status || 'unverified')}
+      ${usageItem('Scope', evidence.scope || '—')}
+      ${usageItem('Exit code', evidence.exit_code ?? '—')}
+    </div>
+    ${evidence.canonical_command ? `<div class="inspector-route"><span>Check</span><code>${escapeHtml(evidence.canonical_command)}</code></div>` : ''}
+    ${paths.length ? `<div class="receipt-paths"><span>Changed paths</span>${paths.slice(0, 20).map(path => `<code>${escapeHtml(path)}</code>`).join('')}</div>` : ''}
+    ${failures.length ? `<div class="receipt-failures"><span>Failed edits</span>${failures.slice(0, 10).map(([path, info]) => `<code>${escapeHtml(path)} — ${escapeHtml(info?.error_preview || 'failed')}</code>`).join('')}</div>` : ''}
+  </section>`;
+}
+
+function renderInspector(data, control = _control) {
   const session = data?.session || {};
   const runtime = data?.runtime || {};
   const reasoning = runtime.reasoning || {};
@@ -114,6 +180,8 @@ function renderInspector(data) {
   const runState = session.is_running ? 'Running' : 'Idle';
 
   _content.innerHTML = `
+    ${renderGoal(control, session.is_running)}
+    ${renderReceipt(control)}
     <section class="inspector-section">
       <div class="inspector-section-title"><span>Runtime</span><span class="inspector-run-state ${session.is_running ? 'running' : ''}">${runState}</span></div>
       <div class="inspector-card-grid">
@@ -193,6 +261,58 @@ export function closeInspector() {
   document.body.style.overflow = '';
 }
 
+function updateControl(control) {
+  _control = control || null;
+  document.dispatchEvent(new CustomEvent('session-control-updated', { detail: _control }));
+  if (_modal?.style.display === 'flex' && _lastInspectorData) {
+    renderInspector(_lastInspectorData, _control);
+  }
+}
+
+function goalBody() {
+  const value = name => _content.querySelector(`[data-goal-field="${name}"]`)?.value?.trim() || '';
+  return {
+    title: value('title'),
+    contract: {
+      outcome: value('outcome'),
+      verification: value('verification'),
+      constraints: value('constraints'),
+      boundaries: value('boundaries'),
+      stop_when: value('stop_when'),
+    },
+  };
+}
+
+async function handleGoalAction(action) {
+  const sessionId = state.activeSessionId;
+  if (!sessionId || state.streamingSessions.has(sessionId)) return;
+  if (action === 'continue') {
+    const prompt = _control?.continuation_prompt;
+    if (!prompt) return;
+    closeInspector();
+    const input = document.getElementById('chat-input');
+    if (!input) return;
+    input.value = prompt;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await sendMessage();
+    return;
+  }
+
+  let control;
+  if (action === 'save') {
+    const body = goalBody();
+    if (!body.title) {
+      _content.querySelector('[data-goal-field="title"]')?.focus();
+      return;
+    }
+    control = await api('PUT', '/sessions/' + encodeURIComponent(sessionId) + '/goal', body);
+  } else {
+    control = await api('POST', '/sessions/' + encodeURIComponent(sessionId) + '/goal/action', { action });
+  }
+  if (state.activeSessionId !== sessionId) return;
+  updateControl(control);
+}
+
 export async function openInspector() {
   const sessionId = state.activeSessionId;
   if (!sessionId) return;
@@ -203,9 +323,15 @@ export async function openInspector() {
   document.body.style.overflow = 'hidden';
   _content.innerHTML = '<div class="inspector-loading">Loading execution state…</div>';
   try {
-    const data = await api('GET', '/sessions/' + encodeURIComponent(sessionId) + '/inspector');
+    const [data, control] = await Promise.all([
+      api('GET', '/sessions/' + encodeURIComponent(sessionId) + '/inspector'),
+      api('GET', '/sessions/' + encodeURIComponent(sessionId) + '/control'),
+    ]);
     if (requestId !== _activeRequest || state.activeSessionId !== sessionId) return;
-    renderInspector(data);
+    _lastInspectorData = data;
+    _control = control;
+    document.dispatchEvent(new CustomEvent('session-control-updated', { detail: control }));
+    renderInspector(data, control);
   } catch (error) {
     if (requestId !== _activeRequest || state.activeSessionId !== sessionId) return;
     _content.innerHTML = `<div class="inspector-error">Could not load inspector data.<small>${escapeHtml(error?.message || String(error))}</small></div>`;
@@ -217,10 +343,27 @@ export function initInspector() {
   _initialized = true;
   ensureModal();
   document.addEventListener('click', event => {
-    const trigger = event.target.closest?.('#session-inspector-trigger');
-    if (!trigger) return;
+    const trigger = event.target.closest?.('#session-inspector-trigger, #session-goal-trigger');
+    if (trigger) {
+      event.preventDefault();
+      openInspector();
+      return;
+    }
+    const actionButton = event.target.closest?.('[data-goal-action]');
+    if (!actionButton || !_modal?.contains(actionButton)) return;
     event.preventDefault();
-    openInspector();
+    actionButton.disabled = true;
+    handleGoalAction(actionButton.dataset.goalAction).catch(error => {
+      if (_content) {
+        _content.insertAdjacentHTML('afterbegin', `<div class="inspector-error">Goal action failed.<small>${escapeHtml(error?.message || String(error))}</small></div>`);
+      }
+    }).finally(() => {
+      actionButton.disabled = false;
+    });
+  });
+  document.addEventListener('session-control-stream-update', event => {
+    if (event.detail?.session_id && event.detail.session_id !== state.activeSessionId) return;
+    updateControl(event.detail?.control || event.detail);
   });
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape' && _modal?.style.display === 'flex') closeInspector();

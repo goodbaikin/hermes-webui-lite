@@ -1655,6 +1655,7 @@ def create_app():
     application.router.add_get("/api/streaming-sessions", handle_streaming_sessions)
     application.router.add_get("/api/{path:.*}", proxy)
     application.router.add_post("/api/{path:.*}", proxy)
+    application.router.add_put("/api/{path:.*}", proxy)
     application.router.add_patch("/api/{path:.*}", proxy)
     application.router.add_delete("/api/{path:.*}", proxy)
     application.router.add_get("/ws/stream/{session_id}", websocket_stream)

@@ -12,6 +12,9 @@ let _ctxUsed = 0;
 let _ctxMax = 0;
 let _ctxPct = 0;
 let _currentModel = '';
+let _goal = null;
+let _receipt = null;
+let _goalEvaluating = false;
 
 function ctxBar(pct) {
   const p = Math.max(0, Math.min(100, pct || 0));
@@ -38,6 +41,33 @@ function modelHtml() {
       <span class="reasoning-gauge" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
       <span class="reasoning-label">Default</span>
     </button>`;
+}
+
+function goalHtml() {
+  const status = _goalEvaluating ? 'evaluating' : (_goal?.status || 'idle');
+  const label = _goalEvaluating
+    ? 'Goal checking'
+    : !_goal
+      ? 'Goal'
+      : _goal.status === 'active'
+        ? `Goal ${fmtNumber(_goal.turns_used)}/${fmtNumber(_goal.max_turns)}`
+        : `Goal ${_goal.status}`;
+  return `<button id="session-goal-trigger" class="status-runtime-chip goal-chip ${escapeAttr(status)}" title="${escapeAttr(_goal?.title || 'Set a standing goal')}">
+    <span class="goal-dot" aria-hidden="true"></span><span>${escapeHtml(label)}</span>
+  </button><span class="sep">│</span>`;
+}
+
+function receiptIconHtml() {
+  const status = _receipt?.verification?.status || 'unknown';
+  const icons = { passed: '✓', failed: '×', stale: '!', unverified: '?', not_applicable: '◎' };
+  return `<span class="inspector-chip-icon receipt-${escapeAttr(status)}" aria-hidden="true">${icons[status] || '◎'}</span>`;
+}
+
+function applyControl(control) {
+  _goal = control?.goal || null;
+  _receipt = control?.work_receipt || _receipt;
+  _goalEvaluating = false;
+  renderStatusBar();
 }
 
 function escapeAttr(str) {
@@ -82,8 +112,10 @@ function renderStatusBar() {
   // コンテキストゲージ兼インスペクタ入口
   const ctxHtml = renderContextHtml();
   if (html) html += `<span class="sep">│</span>`;
-  html += `<button id="session-inspector-trigger" class="status-runtime-chip status-inspector-chip" title="Inspect this session's execution state">
-    <span class="inspector-chip-icon" aria-hidden="true">◎</span>
+  html += goalHtml();
+  const verificationStatus = _receipt?.verification?.status || 'unknown';
+  html += `<button id="session-inspector-trigger" class="status-runtime-chip status-inspector-chip" title="Execution and work receipt: ${escapeAttr(verificationStatus)}">
+    ${receiptIconHtml()}
     ${ctxHtml || '<span class="inspector-chip-label">Inspect</span>'}
   </button>`;
 
@@ -113,6 +145,9 @@ export function updateContext(used, max, pct) {
 
 export async function initStatusBar(sessionId) {
   let sessionModel = '';
+  _goal = null;
+  _receipt = null;
+  _goalEvaluating = false;
   if (sessionId) {
     try {
       const data = await api('GET', '/sessions/' + sessionId);
@@ -121,6 +156,15 @@ export async function initStatusBar(sessionId) {
       sessionModel = (modelConfig && modelConfig.model) || (session && session.model) || '';
     } catch (e) {
       // Fallback to global config
+    }
+    try {
+      const control = await api('GET', '/sessions/' + encodeURIComponent(sessionId) + '/control');
+      if (state.activeSessionId === sessionId) {
+        applyControl(control);
+        document.dispatchEvent(new CustomEvent('session-control-stream-update', { detail: control }));
+      }
+    } catch (e) {
+      // Goal controls are optional on older API Servers.
     }
   }
 
@@ -146,4 +190,20 @@ state.subscribe((oldState, newState, action) => {
     _currentModel = newState.currentModel || '';
     renderStatusBar();
   }
+});
+
+document.addEventListener('goal-evaluating', event => {
+  if (event.detail?.session_id && event.detail.session_id !== state.activeSessionId) return;
+  _goalEvaluating = true;
+  renderStatusBar();
+});
+
+document.addEventListener('session-control-updated', event => {
+  applyControl(event.detail);
+});
+
+document.addEventListener('work-receipt-updated', event => {
+  if (event.detail?.session_id && event.detail.session_id !== state.activeSessionId) return;
+  _receipt = event.detail?.receipt || event.detail || null;
+  renderStatusBar();
 });
