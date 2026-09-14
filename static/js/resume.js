@@ -250,6 +250,7 @@ export function restartStream(sessionId, msgId, partialText, sinceOffset) {
     onSyncDone: function() {},
     onDone: function() {
       state.dispatch({ type: 'STREAMING_END', payload: { sessionId } });
+      document.dispatchEvent(new CustomEvent('stream-finished'));
       const contentEl = document.getElementById(contentElId);
       if (contentEl) {
         hideTypingIndicator(contentEl);

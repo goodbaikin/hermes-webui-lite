@@ -46,7 +46,13 @@ def test_app_switches_to_pending_continuation_after_stream_finish():
     assert "window._pendingContinuationSessionId = newSessionId" in source
     assert "const pendingContinuation = window._pendingContinuationSessionId" in source
     assert "history.replaceState(null, '', '#' + pendingContinuation)" in source
-    assert "await loadMessages({ sessionId: pendingContinuation })" in source
+    assert "if (state.activeSessionId) await loadMessages({ sessionId: state.activeSessionId });" in source
+
+
+def test_resumed_stream_refreshes_messages_when_finished():
+    source = RESUME_JS.read_text(encoding="utf-8")
+    on_done = source[source.index("    onDone: function() {"):source.index("    onError: function(err)")]
+    assert "document.dispatchEvent(new CustomEvent('stream-finished'));" in on_done
 
 
 def test_stream_restore_uses_lineage_loader():
@@ -69,6 +75,7 @@ if __name__ == "__main__":
         test_load_messages_guards_against_stale_session_response,
         test_stream_surfaces_continuation_session_created_event,
         test_app_switches_to_pending_continuation_after_stream_finish,
+        test_resumed_stream_refreshes_messages_when_finished,
         test_stream_restore_uses_lineage_loader,
         test_no_stale_render_message_global_export,
     ]

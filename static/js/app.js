@@ -331,8 +331,8 @@ document.addEventListener('stream-finished', async () => {
       localStorage.setItem('activeSessionId', pendingContinuation);
     }
     history.replaceState(null, '', '#' + pendingContinuation);
-    await loadMessages({ sessionId: pendingContinuation });
   }
+  if (state.activeSessionId) await loadMessages({ sessionId: state.activeSessionId });
 
   renderSessions();
   stopStatusBar();
