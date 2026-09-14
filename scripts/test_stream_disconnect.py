@@ -9,6 +9,7 @@ import re
 
 ROOT = Path(__file__).resolve().parents[1]
 STREAM_JS = ROOT / "static" / "js" / "stream.js"
+SIDEBAR_JS = ROOT / "static" / "js" / "sidebar.js"
 STREAM_MANAGER_PY = ROOT / "stream_manager.py"
 
 
@@ -26,13 +27,14 @@ def _extract_method(source: str, signature: str) -> str:
     raise AssertionError(f"method not closed: {signature}")
 
 
-def test_start_stream_resume_disconnects_instead_of_interrupting():
+def test_start_stream_only_interrupts_same_session_replacement():
     source = STREAM_JS.read_text(encoding="utf-8")
     manager_source = source[source.index("class StreamManager") :]
     method = _extract_method(manager_source, "  startStream(sessionId, message, attachments, callbacks, sinceOffset)")
     assert "const isDifferentialSync" in method
     assert "const isFreshChat = !!message && !isDifferentialSync" in method
-    assert re.search(r"if \(isFreshChat\) \{\s*existing\.abortStream\(existing\.sessionId\);\s*\} else \{\s*existing\.disconnect\(\);", method)
+    assert "const shouldInterruptExisting = isFreshChat && existing.sessionId === sessionId" in method
+    assert re.search(r"if \(shouldInterruptExisting\) \{\s*existing\.abortStream\(existing\.sessionId\);\s*\} else \{\s*existing\.disconnect\(\);", method)
 
 
 def test_disconnect_api_does_not_send_interrupt():
@@ -42,6 +44,17 @@ def test_disconnect_api_does_not_send_interrupt():
     assert 'type: "interrupt"' not in method
     assert ".send(JSON.stringify" not in method
     assert "this._cleanup();" in method
+
+
+def test_new_chat_disconnects_without_interrupting_current_stream():
+    source = SIDEBAR_JS.read_text(encoding="utf-8")
+    method = _extract_method(source, "export function createSession()")
+    assert "state.streamingSessions.has(currentId)" in method
+    assert "streamClient.disconnect(currentId);" in method
+    assert "streamClient.abortStream" not in method
+    assert method.index("streamClient.disconnect(currentId);") < method.index(
+        "state.dispatch({ type: 'SET_ACTIVE_SESSION', payload: null });"
+    )
 
 
 def test_browser_ws_finally_does_not_stop_sse():
@@ -70,8 +83,9 @@ def test_interrupt_is_scoped_and_serialized_with_chat():
 
 if __name__ == "__main__":
     tests = [
-        test_start_stream_resume_disconnects_instead_of_interrupting,
+        test_start_stream_only_interrupts_same_session_replacement,
         test_disconnect_api_does_not_send_interrupt,
+        test_new_chat_disconnects_without_interrupting_current_stream,
         test_browser_ws_finally_does_not_stop_sse,
         test_interrupt_is_scoped_and_serialized_with_chat,
     ]

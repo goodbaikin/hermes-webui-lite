@@ -413,11 +413,13 @@ class StreamManager {
     const isDifferentialSync = typeof sinceOffset === 'number' && sinceOffset > 0;
     const isFreshChat = !!message && !isDifferentialSync;
 
-    // Close any existing browser WebSocket first. Restore/differential sync is
-    // only a viewer handoff, so it must not send interrupt upstream.
+    // Close any existing browser WebSocket first. Only a fresh replacement
+    // within the same session may interrupt its run. Switching sessions is a
+    // viewer handoff and must leave the previous server-side stream running.
     if (this._client) {
       const existing = this._client;
-      if (isFreshChat) {
+      const shouldInterruptExisting = isFreshChat && existing.sessionId === sessionId;
+      if (shouldInterruptExisting) {
         existing.abortStream(existing.sessionId);
       } else {
         existing.disconnect();

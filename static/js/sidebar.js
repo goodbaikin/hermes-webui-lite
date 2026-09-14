@@ -359,6 +359,13 @@ export function createSession() {
     openLandingInSplit();
     return;
   }
+  // Leaving a streaming session for a new chat is navigation, not an explicit
+  // stop. Detach this browser while keeping the server-side stream running so
+  // it can be resumed when the session is opened again.
+  const currentId = state.activeSessionId;
+  if (currentId && state.streamingSessions.has(currentId)) {
+    streamClient.disconnect(currentId);
+  }
   state.dispatch({ type: 'SET_ACTIVE_SESSION', payload: null });
   if (!document.body.classList.contains('split-pane-mode')) {
     localStorage.removeItem('activeSessionId');
