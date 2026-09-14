@@ -9,6 +9,7 @@ let _fitAddon = null;
 let _container = null;
 let _isOpen = false;
 let _sessionId = '';
+let _keepaliveTimer = null;
 
 function _getWsUrl(sessionId) {
   const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -30,6 +31,10 @@ function initTerminal(sessionId) {
 }
 
 function _destroyTerminal() {
+  if (_keepaliveTimer) {
+    clearInterval(_keepaliveTimer);
+    _keepaliveTimer = null;
+  }
   // Close WebSocket
   if (_ws) {
     try { _ws.close(); } catch (e) {}
@@ -156,6 +161,10 @@ function closeTerminal() {
   _isOpen = false;
   const btn = document.getElementById('terminal-toggle-btn');
   if (btn) btn.classList.remove('active');
+  if (_keepaliveTimer) {
+    clearInterval(_keepaliveTimer);
+    _keepaliveTimer = null;
+  }
   // Close WebSocket to trigger server-side PTY cleanup
   if (_ws) {
     try { _ws.close(); } catch (e) {}
@@ -239,6 +248,10 @@ async function _createTerminal() {
 }
 
 function _connect() {
+  if (_keepaliveTimer) {
+    clearInterval(_keepaliveTimer);
+    _keepaliveTimer = null;
+  }
   if (_ws) {
     try { _ws.close(); } catch (e) {}
   }
@@ -249,6 +262,9 @@ function _connect() {
   ws.onopen = () => {
     if (_ws !== ws) return; // stale connection
     if (_term) _term.writeln('\x1b[90m[Connected]\x1b[0m');
+    _keepaliveTimer = setInterval(() => {
+      if (_ws === ws && ws.readyState === WebSocket.OPEN) ws.send('');
+    }, 120000);
     // Delay resize to ensure server-side PTY is ready
     setTimeout(() => {
       if (_ws === ws && _ws.readyState === WebSocket.OPEN) {
@@ -272,6 +288,10 @@ function _connect() {
 
   ws.onclose = () => {
     if (_ws !== ws) return; // stale connection
+    if (_keepaliveTimer) {
+      clearInterval(_keepaliveTimer);
+      _keepaliveTimer = null;
+    }
     if (_term) _term.writeln('\x1b[90m[Disconnected]\x1b[0m');
   };
   ws.onerror = () => {
