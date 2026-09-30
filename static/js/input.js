@@ -1,7 +1,7 @@
 // ============================================================================
 // INPUT, ATTACHMENTS & SEND
 // ============================================================================
-import { getActiveTextBlock, appendToolBlock, findRunningToolCard, updateToolCard, completeToolCard, finalizeAllThinkingBubbles, completeAllToolCards, hideTypingIndicator, deactivateTextBlock, finalizeThinkingBubble, resetToolHud, showTypingIndicator } from 'stream-ui';
+import { appendReasoningDelta, appendToolArgumentsDelta, getActiveTextBlock, appendToolBlock, findRunningToolCard, updateToolCard, completeToolCard, finalizeAllThinkingBubbles, completeAllToolCards, hideTypingIndicator, deactivateTextBlock, finalizeThinkingBubble, resetToolHud, showTypingIndicator } from 'stream-ui';
 import { updateContext as updateStatusContext } from 'statusbar';
 import { getCurrentProfile } from 'profile-picker';
 import { getCurrentSessionModelSelection } from 'session-model-picker';
@@ -213,7 +213,12 @@ function makeStreamCallbacks(chatEl, contentElId, msgId, sessionId) {
       if (isNearBottom) chatEl.scrollTop = chatEl.scrollHeight;
     },
     onThinking: function(content) {
-      return;
+      const contentEl = document.getElementById(contentElId);
+      if (contentEl) appendReasoningDelta(contentEl, content);
+    },
+    onToolArguments: function(ev) {
+      const contentEl = document.getElementById(contentElId);
+      if (contentEl) appendToolArgumentsDelta(contentEl, ev);
     },
     onToolStarted: function(ev) {
       const contentEl = document.getElementById(contentElId);

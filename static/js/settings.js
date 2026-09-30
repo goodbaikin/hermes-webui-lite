@@ -13,6 +13,8 @@ const DEFAULTS = {
   notifyOnError: true,
   notifySound: false,
   petEnabled: true,
+  expandReasoning: false,
+  expandEdits: false,
   theme: 'matrix',
   pattern: 'none',
 };
@@ -44,6 +46,10 @@ export const settings = {
   set notifySound(v) { _save('notifySound', v); },
   get petEnabled() { return _load('petEnabled'); },
   set petEnabled(v) { _save('petEnabled', v); },
+  get expandReasoning() { return _load('expandReasoning'); },
+  set expandReasoning(v) { _save('expandReasoning', v); },
+  get expandEdits() { return _load('expandEdits'); },
+  set expandEdits(v) { _save('expandEdits', v); },
   get theme() {
     const theme = _load('theme');
     return ['matrix', 'neon', 'amber'].includes(theme) ? theme : DEFAULTS.theme;
@@ -203,6 +209,16 @@ function _renderSettingsContent() {
           <span class="settings-toggle-slider"></span>
         </label>
       </div>
+    </div>
+
+    <div class="settings-section">
+      <h3 class="settings-section-title">Streaming details</h3>
+      ${[['expandReasoning', 'Reasoning', 'Automatically expand reasoning supplied by the model'],
+         ['expandEdits', 'Patch / write', 'Automatically expand edit contents while they are generated']].map(([key, label, desc]) => `
+        <div class="settings-row">
+          <label class="settings-label" for="setting-${key}"><span>${label}</span><span class="settings-desc">${desc}</span></label>
+          <label class="settings-toggle"><input type="checkbox" id="setting-${key}" ${settings[key] ? 'checked' : ''}><span class="settings-toggle-slider"></span></label>
+        </div>`).join('')}
     </div>
 
     <div class="settings-section">
@@ -471,6 +487,14 @@ function _wireSettingsEvents() {
       el.classList.add('selected');
     });
   });
+
+  for (const key of ['expandReasoning', 'expandEdits']) {
+    document.getElementById('setting-' + key).addEventListener('change', event => {
+      settings[key] = event.target.checked;
+      const selector = key === 'expandReasoning' ? '.reasoning-details' : '.edit-details';
+      document.querySelectorAll(selector).forEach(details => { details.open = settings[key]; });
+    });
+  }
 
   // Notification toggles
   const notifyComplete = document.getElementById('setting-notify-complete');

@@ -2,6 +2,16 @@
    UI COMPONENTS — Tool cards, thinking bubbles, stream areas
    ============================================================================ */
 
+/* Model-supplied reasoning and edit arguments; wrap on narrow screens. */
+.stream-details { min-width: 0; color: var(--muted); font-size: 12px; }
+.stream-details summary { cursor: pointer; padding: 5px 0; color: var(--accent); }
+.stream-details pre {
+  white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word;
+  max-width: 100%; margin: 4px 0; padding: 8px;
+  background: rgba(0,0,0,0.2); border: 1px solid var(--border); border-radius: 5px;
+  font-family: "SF Mono", Monaco, monospace; font-size: 11px;
+}
+
 /* Tool execution cards */
 .tools-area {
   margin-bottom: 8px;

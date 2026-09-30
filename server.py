@@ -273,6 +273,15 @@ def _update_streaming_from_sse_event(session_id, event_name, event_data):
             # Append text item to stream_items for chronological reconstruction
             item_delta = delta[:500] + "..." if len(delta) > 500 else delta
             stream_items.append({"type": "text", "content": item_delta})
+        if event_name in ("reasoning.delta", "tool.arguments.delta") and parsed.get("delta"):
+            item_type = "reasoning" if event_name == "reasoning.delta" else "tool_arguments"
+            tool_call_id = parsed.get("tool_call_id", "")
+            last = stream_items[-1] if stream_items else {}
+            if last.get("type") == item_type and last.get("tool_call_id", "") == tool_call_id:
+                last["content"] = (last.get("content", "") + parsed["delta"])[-_MAX_PARTIAL_RESPONSE_LEN:]
+            else:
+                stream_items.append({"type": item_type, "content": parsed["delta"][-_MAX_PARTIAL_RESPONSE_LEN:],
+                                     "tool_call_id": tool_call_id, "tool_name": parsed.get("tool_name", "")})
         # Track tool cards
         if event_name == "tool.started":
             tool_cards = state.get("tool_cards", [])

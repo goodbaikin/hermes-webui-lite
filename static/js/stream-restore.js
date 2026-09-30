@@ -1,7 +1,7 @@
 // ============================================================================
 // STREAM-RESTORE — ストリーミング状態からDOMを復元する共通ヘルパー
 // ============================================================================
-import { appendToolBlock, findRunningToolCard, completeToolCard, resetToolHud } from 'stream-ui';
+import { appendReasoningDelta, appendToolArgumentsDelta, appendToolBlock, findRunningToolCard, completeToolCard, resetToolHud } from 'stream-ui';
 import { renderMessage } from 'messages';
 import { escapeHtml, formatMarkdown } from 'utils';
 
@@ -116,6 +116,12 @@ export function restoreStreamingDOM(chatEl, streamState) {
     for (const item of streamState.stream_items) {
       if (item.type === 'text') {
         currentText += item.content || '';
+      } else if (item.type === 'reasoning') {
+        flushText();
+        appendReasoningDelta(contentEl, item.content);
+      } else if (item.type === 'tool_arguments') {
+        flushText();
+        appendToolArgumentsDelta(contentEl, { ...item, delta: item.content });
       } else if (item.type === 'tool') {
         if (item.event === 'started') {
           flushText();
@@ -159,7 +165,7 @@ export function restoreStreamingDOM(chatEl, streamState) {
   } else {
     // Mark last block as active so onChunk can find it
     const last = existingBlocks[existingBlocks.length - 1];
-    last.dataset.active = 'true';
+    last.dataset.active = area.lastElementChild === last ? 'true' : 'false';
     // Ensure accumulator exists
     if (!last.querySelector('.text-accumulator')) {
       const visible = last.querySelector('.text-visible');

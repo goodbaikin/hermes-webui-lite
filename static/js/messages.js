@@ -4,6 +4,7 @@
 import { $, escapeHtml, formatMarkdown, applyHighlight } from 'utils';
 import { state } from 'store';
 import { api } from 'api';
+import { renderReasoningDetails, renderEditDetails } from 'stream-ui';
 
 function extractContentText(content) {
   if (typeof content === "string") return content;
@@ -259,7 +260,7 @@ export function renderMessage(m) {
   const cls = role === "tool" ? "assistant" : role;
 
   // Build stream-area for unified rendering (tool calls + content in chronological order)
-  let streamAreaChildren = "";
+  let streamAreaChildren = role === "assistant" ? renderReasoningDetails(m.reasoning || m.reasoning_content || "") : "";
 
   // For assistant messages: render tool_calls and content in stream-area
   if (role === "assistant" && m.tool_calls && m.tool_calls.length) {
@@ -276,7 +277,8 @@ export function renderMessage(m) {
         '<span class="tool-name">' + escapeHtml(name) + "</span>" +
         '<span class="tool-status">完了</span>' +
         "</div>" +
-        '<div class="tool-preview">' + escapeHtml(argsPreview) + "</div>" +
+        '<div class="tool-preview">' + escapeHtml(argsPreview.substring(0, 200)) + "</div>" +
+        renderEditDetails(name, args) +
         "</div>";
     }
   }

@@ -2,6 +2,9 @@
 // STREAM-UI — ストリーミング中のUI更新関数群
 // ============================================================================
 
+import { escapeHtml } from 'utils';
+import { settings } from 'settings';
+
 // TUI風 Kaomoji FaceTicker — ツール/コンテンツの種類に応じて切り替え
 const KAOMOJI = {
   default:  ['( ´･ω･`)', '( ˘▽˘)っ♨', '(｀・ω・´)', '(｡･ω･｡)', '(*´▽`*)', '(￣▽￣)ノ', '(´-ω-`)', '(・ω・)ノ'],
@@ -62,6 +65,7 @@ function getStreamArea(contentEl) {
 
 export function getActiveTextBlock(contentEl) {
   const area = getStreamArea(contentEl);
+  area.querySelectorAll('.reasoning-details').forEach(b => b.dataset.active = 'false');
   const blocks = area.querySelectorAll('.text-block');
   const last = blocks[blocks.length - 1];
   if (last && last.dataset.active === 'true') return last;
@@ -82,20 +86,91 @@ export function getActiveTextBlock(contentEl) {
 
 export function deactivateTextBlock(contentEl) {
   const area = getStreamArea(contentEl);
-  const blocks = area.querySelectorAll('.text-block');
+  const blocks = area.querySelectorAll('.text-block, .reasoning-details');
   blocks.forEach(b => b.dataset.active = 'false');
+}
+
+export function formatEditArguments(args) {
+  let parsed = args;
+  if (typeof args === 'string') {
+    try { parsed = JSON.parse(args); } catch {
+      // A display-only decoder: never execute or persist incomplete JSON as tool input.
+      const fields = [];
+      for (const match of args.matchAll(/"([^"\\]+)"\s*:\s*"((?:[^"\\]|\\[\s\S])*)/g)) {
+        const value = match[2].replace(/\\u[\da-f]{0,3}$/i, '').replace(/\\$/, '');
+        try { fields.push(match[1] + ':\n' + JSON.parse('"' + value + '"')); } catch {}
+      }
+      return fields.join('\n\n') || args;
+    }
+  }
+  if (!parsed || typeof parsed !== 'object') return String(parsed || '');
+  return Object.entries(parsed).map(([key, value]) => key + ':\n' +
+    (typeof value === 'string' ? value : JSON.stringify(value, null, 2))).join('\n\n');
+}
+
+export function renderEditDetails(toolName, args) {
+  if (!['patch', 'write_file'].includes(toolName.split('.').pop())) return '';
+  return '<details class="edit-details stream-details"' + (settings.expandEdits ? ' open' : '') +
+    '><summary>Edit contents</summary><pre>' + escapeHtml(formatEditArguments(args)) + '</pre></details>';
+}
+
+export function renderReasoningDetails(text) {
+  if (!text) return '';
+  return '<details class="reasoning-details stream-details"' + (settings.expandReasoning ? ' open' : '') +
+    '><summary>Reasoning</summary><pre>' + escapeHtml(text) + '</pre></details>';
+}
+
+function scrollDetailTail(contentEl, nearBottom) {
+  const chat = contentEl.closest('#chat-messages');
+  if (chat && nearBottom) chat.scrollTop = chat.scrollHeight;
+}
+
+export function appendReasoningDelta(contentEl, delta) {
+  if (!delta) return;
+  const chat = contentEl.closest('#chat-messages');
+  const nearBottom = chat && chat.scrollHeight - chat.scrollTop - chat.clientHeight < 100;
+  const area = getStreamArea(contentEl);
+  let details = area.querySelector('.reasoning-details[data-active="true"]');
+  if (!details) {
+    deactivateTextBlock(contentEl);
+    area.insertAdjacentHTML('beforeend', renderReasoningDetails(delta));
+    details = area.querySelector('.reasoning-details:last-child');
+    details.dataset.active = 'true';
+  } else {
+    details.querySelector('pre').appendChild(document.createTextNode(delta));
+  }
+  const ticker = area.querySelector('.face-ticker');
+  if (ticker) area.appendChild(ticker);
+  scrollDetailTail(contentEl, nearBottom);
+}
+
+export function appendToolArgumentsDelta(contentEl, ev) {
+  if (!ev.tool_call_id || !ev.tool_name || !ev.delta) return;
+  const chat = contentEl.closest('#chat-messages');
+  const nearBottom = chat && chat.scrollHeight - chat.scrollTop - chat.clientHeight < 100;
+  let card = findRunningToolCard(contentEl, '', ev.tool_call_id);
+  if (!card) card = appendToolBlock(contentEl, ev.tool_name, 'Generating edit contents…', {}, ev.tool_call_id);
+  if (!card) return;
+  card._argumentsText = (card._argumentsText || '') + ev.delta;
+  updateToolCard(card, '', card._argumentsText);
+  card.querySelector('.tool-status').textContent = 'generating';
+  scrollDetailTail(contentEl, nearBottom);
 }
 
 export function appendToolBlock(contentEl, toolName, preview, args, toolCallId) {
   if (!toolName || !toolName.trim()) return null;
-  if (!preview || !preview.trim()) return null;  // previewが空ならカードを作らない
+  preview = preview || toolName;
 
   const area = getStreamArea(contentEl);
 
   // 重複防止: 同じ tool_call_id の running カードが既に存在すればスキップ
   if (toolCallId) {
     const existing = area.querySelector('.tool-card.running[data-tool-call-id="' + CSS.escape(toolCallId) + '"]');
-    if (existing) return existing;
+    if (existing) {
+      updateToolCard(existing, preview, args);
+      existing.querySelector('.tool-status').textContent = 'running';
+      return existing;
+    }
   }
 
   deactivateTextBlock(contentEl);
@@ -120,6 +195,7 @@ export function appendToolBlock(contentEl, toolName, preview, args, toolCallId) 
       '<span class="tool-status">running</span>' +
     '</div>' +
     (preview ? '<div class="tool-preview">' + escapeHtml(preview) + '</div>' : '') +
+    renderEditDetails(toolName, args) +
     '<div class="tool-spinner"></div>';
   area.appendChild(card);
 
@@ -149,6 +225,8 @@ export function findRunningToolCard(contentEl, toolName, toolCallId) {
 export function updateToolCard(card, preview, args) {
   const previewEl = card.querySelector('.tool-preview');
   if (previewEl && preview) previewEl.textContent = preview;
+  const details = card.querySelector('.edit-details pre');
+  if (details && args != null) details.textContent = formatEditArguments(args);
 }
 
 export function completeToolCard(card, resultPreview) {

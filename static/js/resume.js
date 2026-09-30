@@ -3,7 +3,7 @@
 // app.js の DOMContentLoaded からのみ呼ばれる。
 // pageshow は bfcache 復帰専用。
 // ============================================================================
-import { getActiveTextBlock, appendToolBlock, findRunningToolCard, updateToolCard, completeToolCard, finalizeAllThinkingBubbles, completeAllToolCards, hideTypingIndicator, deactivateTextBlock, finalizeThinkingBubble, resetToolHud } from 'stream-ui';
+import { appendReasoningDelta, appendToolArgumentsDelta, getActiveTextBlock, appendToolBlock, findRunningToolCard, updateToolCard, completeToolCard, finalizeAllThinkingBubbles, completeAllToolCards, hideTypingIndicator, deactivateTextBlock, finalizeThinkingBubble, resetToolHud } from 'stream-ui';
 import { restoreStreamingDOM, createTextBlock } from 'stream-restore';
 import { loadMessages } from 'messages';
 import { api } from 'api';
@@ -213,7 +213,12 @@ export function restartStream(sessionId, msgId, partialText, sinceOffset) {
       }
     },
     onThinking: function(content) {
-      return; // disabled
+      const contentEl = document.getElementById(contentElId);
+      if (contentEl) appendReasoningDelta(contentEl, content);
+    },
+    onToolArguments: function(ev) {
+      const contentEl = document.getElementById(contentElId);
+      if (contentEl) appendToolArgumentsDelta(contentEl, ev);
     },
     onToolStarted: function(ev) {
       const contentEl = document.getElementById(contentElId);

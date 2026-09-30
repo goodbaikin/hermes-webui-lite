@@ -153,6 +153,14 @@ class StreamClient {
         }
         break;
 
+      case 'reasoning.delta':
+        if (data?.delta && cb.onThinking) cb.onThinking(data.delta);
+        break;
+
+      case 'tool.arguments.delta':
+        if (data?.delta && cb.onToolArguments) cb.onToolArguments(data);
+        break;
+
       case 'tool.started':
         if (cb.onToolStarted && data.tool_name && data.tool_name.trim()) {
           cb.onToolStarted({
