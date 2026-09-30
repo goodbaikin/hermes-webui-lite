@@ -19,6 +19,7 @@ import { storage } from 'storage';
 import { resumeInit, resumeFromBFCache, restartStream } from 'resume';
 import { notify } from 'notify';
 import { initPet } from 'pet';
+import { initSubagents } from 'subagents';
 
 // ============================================================================
 // SERVER-CLIENT SYNC — Periodic polling to keep streaming state in sync
@@ -393,6 +394,7 @@ document.addEventListener('session-title-updated', (e) => {
 // ============================================================================
 document.addEventListener('DOMContentLoaded', async function() {
   try {
+    initSubagents();
     // Initialize connection manager
     if (typeof connection !== 'undefined' && connection.init) {
       connection.init();

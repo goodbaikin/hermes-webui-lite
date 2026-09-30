@@ -2,8 +2,30 @@
 // STREAM-UI — ストリーミング中のUI更新関数群
 // ============================================================================
 
-import { escapeHtml } from 'utils';
+import { formatMarkdown, applyHighlight, escapeHtml } from 'utils';
 import { settings } from 'settings';
+
+// Fresh and resumed streams share one frame-batched text renderer.
+export function createStreamTextRenderer(chatEl) {
+  let frame = 0, pending = null;
+  function flush() {
+    if (frame) cancelAnimationFrame(frame);
+    frame = 0;
+    const block = pending;
+    pending = null;
+    if (!block?.isConnected || !chatEl?.isConnected) return;
+    const nearBottom = chatEl.scrollHeight - chatEl.scrollTop - chatEl.clientHeight < 100;
+    const visible = block.querySelector('.text-visible');
+    visible.innerHTML = formatMarkdown(block.querySelector('.text-accumulator').textContent);
+    applyHighlight(visible);
+    if (nearBottom) chatEl.scrollTop = chatEl.scrollHeight;
+  }
+  return { flush, queue(block) {
+    pending = block;
+    if (!frame) frame = requestAnimationFrame(flush);
+  } };
+}
+
 
 // TUI風 Kaomoji FaceTicker — ツール/コンテンツの種類に応じて切り替え
 const KAOMOJI = {

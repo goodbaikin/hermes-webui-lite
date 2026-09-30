@@ -20,6 +20,7 @@
   <link rel="stylesheet" href="/static/css/input.css?v={{VERSION}}">
   <link rel="stylesheet" href="/static/css/mobile.css?v={{VERSION}}">
   <link rel="stylesheet" href="/static/css/statusbar.css?v={{VERSION}}">
+  <link rel="stylesheet" href="/static/css/subagents.css?v={{VERSION}}">
   <link rel="stylesheet" href="/static/css/settings.css?v={{VERSION}}">
   <link rel="stylesheet" href="/static/css/pet.css?v={{VERSION}}">
   <link rel="stylesheet" href="/static/css/terminal.css?v={{VERSION}}">
@@ -167,6 +168,7 @@ if (new URLSearchParams(window.location.search).get('pane') === '1') {
   </div>
   <div id="status-bar">
     <span id="status-indicator"></span>
+    <button id="subagents-trigger" class="status-runtime-chip" type="button" aria-expanded="false" aria-controls="subagents-modal" disabled>子エージェント 0</button>
     <div id="session-model-picker-dropdown"></div>
     <div id="session-reasoning-picker-dropdown"></div>
   </div>
@@ -192,6 +194,18 @@ if (new URLSearchParams(window.location.search).get('pane') === '1') {
 </div>
 
 <!-- Settings Modal -->
+<div id="subagents-modal" role="dialog" aria-modal="true" aria-labelledby="subagents-title" hidden>
+  <div id="subagents-backdrop"></div>
+  <section id="subagents-panel">
+    <header><h2 id="subagents-title">子エージェント</h2><button id="subagents-close" type="button" aria-label="閉じる">×</button></header>
+    <div id="subagents-content">
+      <p id="subagents-note" role="status">子エージェントはありません</p>
+      <div id="subagents-list" aria-label="子エージェント一覧"></div>
+      <section id="subagents-detail" aria-label="選択した子エージェントの活動"></section>
+    </div>
+  </section>
+</div>
+
   <div id="settings-modal">
     <div id="settings-modal-backdrop"></div>
     <div id="settings-modal-panel">
@@ -243,6 +257,7 @@ if (new URLSearchParams(window.location.search).get('pane') === '1') {
     "notify": "/static/js/notify.js?v={{VERSION}}",
     "sync": "/static/js/sync.js?v={{VERSION}}",
     "statusbar": "/static/js/statusbar.js?v={{VERSION}}",
+    "subagents": "/static/js/subagents.js?v={{VERSION}}",
     "profile-picker": "/static/js/profile-picker.js?v={{VERSION}}",
     "model-picker": "/static/js/model-picker.js?v={{VERSION}}",
     "settings": "/static/js/settings.js?v={{VERSION}}",

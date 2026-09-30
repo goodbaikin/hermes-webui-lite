@@ -3,7 +3,7 @@
 // app.js の DOMContentLoaded からのみ呼ばれる。
 // pageshow は bfcache 復帰専用。
 // ============================================================================
-import { appendReasoningDelta, appendToolArgumentsDelta, getActiveTextBlock, appendToolBlock, findRunningToolCard, updateToolCard, completeToolCard, finalizeAllThinkingBubbles, completeAllToolCards, hideTypingIndicator, deactivateTextBlock, finalizeThinkingBubble, resetToolHud } from 'stream-ui';
+import { createStreamTextRenderer, appendReasoningDelta, appendToolArgumentsDelta, getActiveTextBlock, appendToolBlock, findRunningToolCard, updateToolCard, completeToolCard, finalizeAllThinkingBubbles, completeAllToolCards, hideTypingIndicator, deactivateTextBlock, finalizeThinkingBubble, resetToolHud } from 'stream-ui';
 import { restoreStreamingDOM, createTextBlock } from 'stream-restore';
 import { loadMessages } from 'messages';
 import { api } from 'api';
@@ -180,6 +180,7 @@ export function restartStream(sessionId, msgId, partialText, sinceOffset) {
 
   let fullResponse = partialText || '';
   const contentElId = msgId + '-content';
+  const textRenderer = createStreamTextRenderer(document.getElementById('chat-messages'));
 
   const callbacks = {
     onChunk: function(response) {
@@ -203,24 +204,21 @@ export function restartStream(sessionId, msgId, partialText, sinceOffset) {
           visibleDiv.className = 'text-visible';
           block.appendChild(visibleDiv);
         }
-        visibleDiv.innerHTML = formatMarkdown(accumulator.textContent);
-        applyHighlight(visibleDiv);
-      }
-      const chatEl = document.getElementById('chat-messages');
-      if (chatEl) {
-        const isNearBottom = chatEl.scrollHeight - chatEl.scrollTop - chatEl.clientHeight < 100;
-        if (isNearBottom) chatEl.scrollTop = chatEl.scrollHeight;
+        textRenderer.queue(block);
       }
     },
     onThinking: function(content) {
+      textRenderer.flush();
       const contentEl = document.getElementById(contentElId);
       if (contentEl) appendReasoningDelta(contentEl, content);
     },
     onToolArguments: function(ev) {
+      textRenderer.flush();
       const contentEl = document.getElementById(contentElId);
       if (contentEl) appendToolArgumentsDelta(contentEl, ev);
     },
     onToolStarted: function(ev) {
+      textRenderer.flush();
       const contentEl = document.getElementById(contentElId);
       if (!contentEl) return;
       appendToolBlock(contentEl, ev.toolName, ev.preview, ev.args, ev.toolCallId);
@@ -254,6 +252,7 @@ export function restartStream(sessionId, msgId, partialText, sinceOffset) {
     },
     onSyncDone: function() {},
     onDone: function() {
+      textRenderer.flush();
       state.dispatch({ type: 'STREAMING_END', payload: { sessionId } });
       document.dispatchEvent(new CustomEvent('stream-finished'));
       const contentEl = document.getElementById(contentElId);
@@ -271,6 +270,7 @@ export function restartStream(sessionId, msgId, partialText, sinceOffset) {
       document.dispatchEvent(new CustomEvent('sessions-need-refresh'));
     },
     onError: function(err) {
+      textRenderer.flush();
       state.dispatch({ type: 'STREAMING_END', payload: { sessionId } });
       document.querySelectorAll('.session-streaming').forEach(el => el.remove());
       resetToolHud();

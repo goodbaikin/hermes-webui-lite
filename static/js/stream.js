@@ -47,8 +47,11 @@ class StreamClient {
       return;
     }
 
+    const ws = this.ws;
     this.ws.onopen = () => {
+      if (this.ws !== ws) return;
       this.reconnectCount = 0;
+      document.dispatchEvent(new CustomEvent('subagent-stream-open', { detail: { sessionId } }));
       if (this.callbacks && this.callbacks.onOpen) {
         this.callbacks.onOpen();
       }
@@ -65,10 +68,12 @@ class StreamClient {
     };
 
     this.ws.onmessage = (ev) => {
+      if (this.ws !== ws) return;
       this._onMessage(ev.data);
     };
 
     this.ws.onclose = (ev) => {
+      if (this.ws !== ws) return;
       if (this._intentionalDisconnect) {
         this.ws = null;
         return;
@@ -147,6 +152,14 @@ class StreamClient {
     if (!cb) return;
 
     switch (event) {
+      case 'subagent.spawned':
+      case 'subagent.progress':
+      case 'subagent.completed':
+        document.dispatchEvent(new CustomEvent('subagent-event', {
+          detail: { sessionId: this.sessionId, event, data }
+        }));
+        break;
+
       case 'assistant.delta':
         if (data && data.delta !== undefined && cb.onChunk) {
           cb.onChunk(data.delta);

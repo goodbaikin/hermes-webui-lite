@@ -1,7 +1,7 @@
 // ============================================================================
 // INPUT, ATTACHMENTS & SEND
 // ============================================================================
-import { appendReasoningDelta, appendToolArgumentsDelta, getActiveTextBlock, appendToolBlock, findRunningToolCard, updateToolCard, completeToolCard, finalizeAllThinkingBubbles, completeAllToolCards, hideTypingIndicator, deactivateTextBlock, finalizeThinkingBubble, resetToolHud, showTypingIndicator } from 'stream-ui';
+import { createStreamTextRenderer, appendReasoningDelta, appendToolArgumentsDelta, getActiveTextBlock, appendToolBlock, findRunningToolCard, updateToolCard, completeToolCard, finalizeAllThinkingBubbles, completeAllToolCards, hideTypingIndicator, deactivateTextBlock, finalizeThinkingBubble, resetToolHud, showTypingIndicator } from 'stream-ui';
 import { updateContext as updateStatusContext } from 'statusbar';
 import { getCurrentProfile } from 'profile-picker';
 import { getCurrentSessionModelSelection } from 'session-model-picker';
@@ -183,6 +183,7 @@ export function onLandingSend() {
 // ============================================================================
 function makeStreamCallbacks(chatEl, contentElId, msgId, sessionId) {
   let fullResponse = '';
+  const textRenderer = createStreamTextRenderer(chatEl);
 
   return {
     onChunk: function(response) {
@@ -205,22 +206,23 @@ function makeStreamCallbacks(chatEl, contentElId, msgId, sessionId) {
           visibleDiv.className = 'text-visible';
           block.appendChild(visibleDiv);
         }
-        // Only re-render markdown from accumulated text (not incremental delta)
-        visibleDiv.innerHTML = formatMarkdown(accumulator.textContent);
-        applyHighlight(visibleDiv);
+        // Keep raw text immediately available for copying/saving, but parse,
+        // highlight and lay out at most once per animation frame.
+        textRenderer.queue(block);
       }
-      const isNearBottom = chatEl.scrollHeight - chatEl.scrollTop - chatEl.clientHeight < 100;
-      if (isNearBottom) chatEl.scrollTop = chatEl.scrollHeight;
     },
     onThinking: function(content) {
+      textRenderer.flush();
       const contentEl = document.getElementById(contentElId);
       if (contentEl) appendReasoningDelta(contentEl, content);
     },
     onToolArguments: function(ev) {
+      textRenderer.flush();
       const contentEl = document.getElementById(contentElId);
       if (contentEl) appendToolArgumentsDelta(contentEl, ev);
     },
     onToolStarted: function(ev) {
+      textRenderer.flush(); // Preserve text/tool ordering even within one frame.
       const contentEl = document.getElementById(contentElId);
       if (!contentEl) return;
       appendToolBlock(contentEl, ev.toolName, ev.preview, ev.args, ev.toolCallId);
@@ -249,6 +251,7 @@ function makeStreamCallbacks(chatEl, contentElId, msgId, sessionId) {
       // Prevent duplicate processing — use captured sessionId instead of state.activeSessionId
       // to handle session switching during streaming
       if (!state.streamingSessions.has(sessionId)) return;
+      textRenderer.flush();
       state.dispatch({ type: 'STREAMING_END', payload: { sessionId: sessionId } });
       document.dispatchEvent(new CustomEvent('stream-finished'));
       const contentEl = document.getElementById(contentElId);
@@ -279,6 +282,7 @@ function makeStreamCallbacks(chatEl, contentElId, msgId, sessionId) {
     onError: function(err) {
       // Prevent duplicate processing — use captured sessionId instead of state.activeSessionId
       if (!state.streamingSessions.has(sessionId)) return;
+      textRenderer.flush();
       state.dispatch({ type: 'STREAMING_END', payload: { sessionId: sessionId } });
       document.dispatchEvent(new CustomEvent('stream-finished'));
       document.querySelectorAll('.session-streaming').forEach(el => el.remove());

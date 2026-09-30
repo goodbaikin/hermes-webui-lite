@@ -1,0 +1,121 @@
+<!doctype html><meta charset="utf-8"><title>Stream rendering regression/performance</title>
+<!-- Run: python3 -m http.server 8766; open /tests/perf-stream.html; await runPerf().
+     Uses repository callbacks and existing marked/highlight.js, no API or agents.
+     Baseline: save git show HEAD:static/js/input.js to tests/input.baseline.js;
+     open this page with ?baseline, then compare under identical visible-tab conditions. -->
+<link rel="stylesheet" href="/static/css/messages.css">
+<style>#chat-messages{height:400px;width:800px;overflow:auto}body{font:13px monospace}</style>
+<script src="/static/marked.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<div id="chat-messages"></div><textarea id="chat-input"></textarea><button id="send-btn"></button>
+<script>
+const nativeFrame = window.requestAnimationFrame.bind(window);
+const nextFrame = () => new Promise(resolve => nativeFrame(resolve));
+let workMs = 0, parseCalls = 0, highlightCalls = 0;
+window.requestAnimationFrame = fn => nativeFrame(t => {
+  const start = performance.now(); fn(t); workMs += performance.now() - start;
+});
+window.state = { activeSessionId:'perf', sessions:[], attachments:[], streamingSessions:new Set(),
+  dispatch(a) { if(a.type === 'STREAMING_END') this.streamingSessions.delete(a.payload.sessionId); } };
+window.api = async () => ({});
+window.settings = {expandReasoning: true, expandEdits: true};
+window.storage = {clearStreamingState() {}};
+window.streamClient = {startStream(_id, _message, _attachments, cb) { window.resumedCallbacks = cb; }};
+const check = (ok, label) => { if(!ok) throw new Error(label); };
+const snippet = '## Example\n\nSome **markdown** with a [link](https://example.com).\n\n```javascript\nconst answer = 42;\nconsole.log(answer);\n```\n\n';
+let inputFns, messageFns, rawFormat, rawHighlight;
+const ready = (async () => {
+  for (const name of ['utils','stream-ui','messages','input','resume']) {
+    const source = await (await fetch(name === 'input' && location.search.includes('baseline') ? '/tests/input.baseline.js' : '/static/js/' + name + '.js', {cache:'no-store'})).text();
+    const exports = [...source.matchAll(/export (?:async )?(?:function|const) ([\w$]+)/g)].map(m=>m[1]);
+    if(name === 'input') exports.push('makeStreamCallbacks');
+    const fns = Function(source.replace(/^import .*;\s*$/gm, '').replace(/\bexport /g, '') + '\nreturn {' + exports.join(',') + '};')();
+    Object.assign(window, fns);
+    if(name === 'input') inputFns=fns;
+    if(name === 'messages') messageFns=fns;
+  }
+  rawFormat = formatMarkdown; rawHighlight = applyHighlight;
+  window.formatMarkdown = text => { parseCalls++; return rawFormat(text); };
+  window.applyHighlight = root => { highlightCalls++; rawHighlight(root); };
+  check(typeof hljs !== 'undefined', 'existing highlight.js must load');
+})();
+async function fixture(history=true, seed=snippet.repeat(30)) {
+  const chat = $('chat-messages');
+  const start = performance.now();
+  messageFns.renderMessages(history ? Array.from({length:50},(_,i)=>({id:i,role:i%5===0?'tool':'assistant',
+    name:'terminal',content:i%5===0?JSON.stringify({output:'tool result\n'.repeat(30)}):snippet})) : []);
+  const historyMs = performance.now()-start;
+  chat.insertAdjacentHTML('beforeend','<div id="msg" class="message-wrap assistant" data-streaming="true"><div id="content" class="content"><div class="stream-area"></div></div></div>');
+  state.streamingSessions.add('perf');
+  const callbacks=inputFns.makeStreamCallbacks(chat,'content','msg','perf');
+  if(seed) callbacks.onChunk(seed);
+  await nextFrame(); chat.scrollTop=chat.scrollHeight;
+  workMs=0; parseCalls=0; highlightCalls=0;
+  return {chat, callbacks, historyMs};
+}
+async function regressions() {
+  let {chat,callbacks:c}=await fixture(false,'');
+  c.onChunk('**hello'); c.onChunk(' world**');
+  check($('content').querySelector('.text-accumulator').textContent==='**hello world**','immediate accumulator');
+  c.onToolStarted({toolName:'terminal',preview:'pwd',toolCallId:'t'});
+  c.onChunk('after tool'); c.onToolCompleted({toolName:'terminal',toolCallId:'t',resultPreview:'<result>'});
+  c.onDone();
+  const area=$('content').querySelector('.stream-area');
+  check(area.querySelectorAll('.text-block').length===2,'tool splits text blocks');
+  check(area.querySelector('.text-visible').innerHTML===rawFormat('**hello world**'),'flush before tool');
+  check(area.querySelector('.tool-result').textContent.includes('<result>'),'escaped tool result');
+  check(area.querySelectorAll('.text-visible')[1].innerHTML===rawFormat('after tool'),'done flush');
+  const final=area.innerHTML; await nextFrame(); check(area.innerHTML===final,'no late done render');
+  ({callbacks:c}=await fixture(false,'')); c.onChunk('pending'); c.onError(new Error('test failure'));
+  await nextFrame(); check($('content').textContent.includes('Error: test failure'),'error not overwritten');
+  ({callbacks:c}=await fixture(false,'')); c.onChunk('old session'); chat.innerHTML='new session';
+  await nextFrame(); check(chat.innerHTML==='new session','detached session ignored');
+  ({callbacks:c}=await fixture(false,'')); chat.scrollTop=0;
+  c.onChunk(snippet.repeat(30)); await nextFrame(); chat.scrollTop=0;
+  c.onChunk('more'); await nextFrame(); check(chat.scrollTop===0,'reading history stays put');
+  $('chat-input').value='draft'; inputFns.updateSendButton('chat'); check(!$('send-btn').disabled,'input send enabled');
+  ({callbacks:c}=await fixture(false,''));
+  c.onChunk('before reasoning'); c.onThinking('thinking'); c.onChunk('after reasoning');
+  c.onToolArguments({tool_call_id:'edit',tool_name:'write_file',delta:'{"path":"test.txt"'});
+  c.onChunk('after edit'); c.onDone(); await nextFrame();
+  check($('content').querySelectorAll('.text-visible').length===3,'reasoning/edit boundaries keep text blocks');
+  check($('content').querySelectorAll('.text-visible')[0].innerHTML===rawFormat('before reasoning'),'reasoning flush');
+  check($('content').querySelectorAll('.text-visible')[1].innerHTML===rawFormat('after reasoning'),'edit-arguments flush');
+  check($('content').querySelector('.reasoning-details pre').textContent==='thinking','existing reasoning preserved');
+  $('chat-input').value=''; state.streamingSessions.clear(); inputFns.updateSendButton('chat');
+  check($('send-btn').disabled,'empty input disabled');
+  ({chat}=await fixture(false,''));
+  $('content').id='msg-content';
+  restartStream('perf','msg','',1);
+  resumedCallbacks.onChunk('**resumed**');
+  resumedCallbacks.onToolStarted({toolName:'terminal',preview:'pwd',toolCallId:'r'});
+  resumedCallbacks.onChunk('after resume'); resumedCallbacks.onDone();
+  await nextFrame();
+  check($('msg-content').querySelector('.text-visible').innerHTML===rawFormat('**resumed**'),'resumed tool flush');
+  check($('msg-content').querySelectorAll('.text-visible')[1].innerHTML===rawFormat('after resume'),'resumed done flush');
+  return 'passed';
+}
+window.runPerf = async ({burst=8,samples=5}={}) => {
+  await ready;
+  const results=[], text=snippet.repeat(130).slice(0,15360), deltas=text.match(/[\s\S]{1,48}/g);
+  for(let sample=0;sample<samples;sample++) {
+    const {chat,callbacks:c,historyMs}=await fixture();
+    const start=performance.now(), batches=[];
+    for(let i=0;i<deltas.length;i+=burst) {
+      const before=performance.now();
+      for(const delta of deltas.slice(i,i+burst)) c.onChunk(delta);
+      const elapsed=performance.now()-before; workMs+=elapsed; batches.push(elapsed);
+      await nextFrame();
+    }
+    const before=performance.now(); c.onDone(); workMs+=performance.now()-before;
+    const expected=document.createElement('div'); expected.innerHTML=rawFormat(snippet.repeat(30)+text); rawHighlight(expected);
+    check($('content').querySelector('.text-visible').innerHTML===expected.innerHTML,'complete markdown/highlight fidelity');
+    results.push({workMs,wallMs:performance.now()-start,parseCalls,highlightCalls,historyMs,
+      maxBatchMs:Math.max(...batches),longBatches:batches.filter(t=>t>50).length});
+  }
+  const median=key=>results.map(r=>r[key]).sort((a,b)=>a-b)[Math.floor(samples/2)];
+  return {browser:navigator.userAgent,historyMessages:50,seedChars:snippet.length*30,deltaChars:48,
+    deltaCount:deltas.length,burst,samples,median:Object.fromEntries(Object.keys(results[0]).map(k=>[k,median(k)])),
+    results,regressions:await regressions()};
+};
+</script>
