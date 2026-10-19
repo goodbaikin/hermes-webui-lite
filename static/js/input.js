@@ -99,6 +99,8 @@ export function updateSendButton(context) {
   if (!btn || !input) return;
   const hasText = !!input.value.trim();
   const isActiveSessionStreaming = state.streamingSessions.has(state.activeSessionId);
+  btn.setAttribute('aria-label', isActiveSessionStreaming ? '生成を停止' : '送信');
+  btn.title = isActiveSessionStreaming ? '生成を停止' : '送信';
   btn.disabled = !hasText && state.attachments.length === 0 && !isActiveSessionStreaming;
 
   if (isActiveSessionStreaming) {
@@ -117,8 +119,9 @@ export function abortStreaming() {
   // Clear the send lock for this session so a new message can be sent immediately
   _sendLocks.delete(state.activeSessionId);
   state.dispatch({ type: 'STREAMING_END', payload: { sessionId: state.activeSessionId } });
-  const lastAssistant = document.querySelector('.message-wrap.assistant:last-child .content');
+  const lastAssistant = document.querySelector('#chat-messages > .message-wrap.assistant:last-child .content');
   if (lastAssistant) {
+    completeAllToolCards(lastAssistant, true);
     const ft = lastAssistant.querySelector('.face-ticker');
     if (ft) { ft.style.display = 'none'; }
     const typing = lastAssistant.querySelector('.typing-indicator');
@@ -292,6 +295,7 @@ function makeStreamCallbacks(chatEl, contentElId, msgId, sessionId) {
       document.dispatchEvent(new CustomEvent('sessions-need-refresh'));
       const contentEl = document.getElementById(contentElId);
       if (contentEl) {
+        completeAllToolCards(contentEl, true);
         const block = getActiveTextBlock(contentEl);
         block.innerHTML = '<span style="color:#ff6b6b">Error: ' + escapeHtml(err.message || String(err)) + '</span>';
         const hasThinking = contentEl.querySelector('.thinking-bubble');

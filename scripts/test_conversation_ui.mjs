@@ -1,0 +1,122 @@
+// Run: TEST_DOM_MODULE=/path/to/linkedom node --experimental-vm-modules scripts/test_conversation_ui.mjs
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import vm from 'node:vm';
+const { parseHTML } = createRequire(import.meta.url)(process.env.TEST_DOM_MODULE || 'linkedom');
+const { window, document } = parseHTML('<html><body><main id="main"><span id="sync-state"></span><div id="chat-messages"><div id="content"></div></div><button id="scroll-latest" hidden>最新へ</button><div id="input-area"></div><div id="status-bar"></div></main></body></html>');
+let hidden = false, online = true, reduced = false;
+Object.defineProperty(document, 'hidden', { get: () => hidden });
+const frames = new Map(), timers = new Map(), mutations = [], resizes = [], sockets = [];
+const chat = document.getElementById('chat-messages');
+Object.defineProperties(chat, { scrollHeight: { value: 2000, configurable: true }, clientHeight: { value: 500 } });
+chat.scrollTop = 200;
+let scrollOptions;
+chat.scrollTo = options => { scrollOptions = options; chat.scrollTop = options.top; };
+for (const id of ['input-area', 'status-bar']) document.getElementById(id).getBoundingClientRect = () => ({ height: 40 });
+const storage = new Map();
+const context = vm.createContext({ window, document, console, performance,
+  navigator: { get onLine() { return online; } },
+  requestAnimationFrame: fn => { const id = Symbol(); frames.set(id, fn); return id; }, cancelAnimationFrame: id => frames.delete(id),
+  setTimeout: fn => { const id = Symbol(); timers.set(id, fn); return id; }, clearTimeout: id => timers.delete(id),
+  setInterval: () => 1, clearInterval() {},
+  MutationObserver: class { constructor(fn) { mutations.push(fn); } observe() {} },
+  ResizeObserver: class { constructor(fn) { resizes.push(fn); } observe() {} },
+  matchMedia: () => ({ matches: reduced }),
+  localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },
+  location: { protocol: 'http:', host: 'test', hash: '#A' }, CustomEvent: window.CustomEvent,
+  CSS: { escape: value => value.replace(/["\\]/g, '\\$&') },
+  fetch: async () => ({ ok: true, text: async () => '{}' }),
+  WebSocket: class { constructor(url) { this.url = url; sockets.push(this); } close() {} },
+});
+const modules = new Map();
+async function load(name) {
+  if (!modules.has(name)) modules.set(name, new vm.SourceTextModule(await readFile(new URL('../static/js/' + name + '.js', import.meta.url), 'utf8'), { context }));
+  return modules.get(name);
+}
+async function imports(name) {
+  const mod = await load(name);
+  if (mod.status === 'unlinked') await mod.link(load);
+  if (mod.status !== 'evaluated') await mod.evaluate();
+  return mod.namespace;
+}
+function paint() { const jobs = [...frames.values()]; frames.clear(); jobs.forEach(fn => fn()); }
+const ui = await imports('stream-ui');
+const { settings } = await imports('settings');
+assert.equal(settings.theme, 'graphite');
+settings.theme = 'amber'; assert.equal(settings.theme, 'amber');
+settings.theme = 'graphite'; assert.equal(settings.theme, 'graphite');
+const { state } = await imports('store');
+const { renderMessages, scrollToBottom } = await imports('messages');
+const { restoreStreamingDOM } = await imports('stream-restore');
+const content = document.getElementById('content');
+settings.expandEdits = false;
+const first = ui.appendToolBlock(content, 'terminal', 'inspect', {}, 'one');
+const second = ui.appendToolBlock(content, 'write_file', 'edit', {}, 'two');
+assert.equal(content.querySelectorAll('.activity-group').length, 1, 'consecutive live tools form one group');
+const group = content.querySelector('.activity-group');
+assert(!group.hasAttribute('open')); assert.match(group.querySelector('summary').textContent, /2/);
+group.setAttribute('open', '');
+ui.completeToolCard(first, 'ok');
+assert(group.hasAttribute('open')); assert.match(group.querySelector('summary').textContent, /1/);
+ui.appendToolArgumentsDelta(content, { tool_call_id: 'two', tool_name: 'write_file', delta: '{"content":"安全な本文"}' });
+assert.equal(content.querySelectorAll('.tool-card').length, 2);
+ui.completeToolCard(second, 'saved');
+assert.match(group.querySelector('summary').textContent, /完了/);
+ui.appendReasoningDelta(content, 'check results');
+ui.appendToolBlock(content, '<img src=x>', 'literal tool name', {}, 'three');
+assert.equal(content.querySelectorAll('.activity-group').length, 2);
+assert.equal(content.querySelector('img'), null);
+ui.completeAllToolCards(content);
+assert.equal(content.querySelectorAll('.activity-group[data-running="true"]').length, 0);
+settings.expandEdits = true;
+const preferenceProbe = document.createElement('div');
+preferenceProbe.innerHTML = ui.renderActivityGroup('', '作業の記録', '1件', true);
+assert(preferenceProbe.querySelector('details').hasAttribute('open'));
+settings.expandEdits = false;
+renderMessages([
+  { role: 'user', content: 'Review this.' },
+  { role: 'assistant', tool_calls: [{ function: { name: 'terminal', arguments: '{"command":"read"}' } }] },
+  { role: 'tool', name: 'terminal', content: 'result <safe>' },
+  { role: 'assistant', id: 9, content: 'Answer remains visible.' },
+], { preserveScroll: true });
+assert.equal(chat.querySelectorAll('.history-activity').length, 1);
+assert.equal(chat.querySelectorAll('.history-activity .tool-card').length, 2);
+assert(chat.querySelector('.history-activity').textContent.includes('result <safe>'));
+assert(chat.lastElementChild.textContent.includes('Answer remains visible.'));
+assert.equal(chat.querySelectorAll('.copy-btn').length, 1); assert.equal(chat.scrollTop, 200);
+chat.innerHTML = '';
+restoreStreamingDOM(chat, { stream_items: [
+  { type: 'tool', event: 'started', tool_call_id: 'r1', tool_name: 'terminal' },
+  { type: 'tool', event: 'completed', tool_call_id: 'r1', tool_name: 'terminal' },
+  { type: 'text', content: 'interleaved answer' },
+  { type: 'tool', event: 'started', tool_call_id: 'r2', tool_name: 'terminal' },
+], tool_cards: [{ tool_call_id: 'r1', tool_name: 'terminal', completed: true }, { tool_call_id: 'r2', tool_name: 'terminal' }] });
+assert.equal(chat.querySelectorAll('.activity-group').length, 2, 'restore keeps text/tool order');
+ui.completeAllToolCards(chat.querySelector('.message-wrap.assistant .content'), true);
+assert.equal(chat.querySelectorAll('.tool-card.unconfirmed').length, 1);
+assert.match(chat.querySelectorAll('.activity-group')[1].querySelector('summary').textContent, /未確認/);
+const { initConversationUI } = await imports('conversation-ui');
+state.dispatch({ type: 'SET_ACTIVE_SESSION', payload: 'A' });
+initConversationUI(); paint();
+const latest = document.getElementById('scroll-latest');
+assert(!latest.hidden); resizes.forEach(fn => fn()); paint();
+latest.click(); assert.equal(scrollOptions.behavior, 'smooth');
+reduced = true; chat.scrollTop = 200; chat.dispatchEvent(new window.Event('scroll')); paint();
+latest.click(); assert.equal(scrollOptions.behavior, 'auto');
+chat.scrollTop = 200; scrollToBottom(); chat.scrollTop = 300; paint();
+assert.equal(chat.scrollTop, 300, 'queued scrolling never overrides a reader gesture');
+const { connection } = await imports('connection');
+connection.init();
+const status = document.getElementById('sync-state');
+assert.equal(status.dataset.state, 'connecting');
+sockets.at(-1).onmessage(); assert.equal(status.dataset.state, 'connected');
+const oldSocket = sockets.at(-1); oldSocket.onclose(); assert.equal(status.dataset.state, 'reconnecting');
+hidden = true; document.dispatchEvent(new window.Event('visibilitychange'));
+assert.equal(status.dataset.state, 'paused'); oldSocket.onmessage(); assert.equal(status.dataset.state, 'paused');
+hidden = false; online = false; document.dispatchEvent(new window.Event('visibilitychange'));
+assert.equal(status.dataset.state, 'offline');
+online = true; window.dispatchEvent(new window.Event('online'));
+sockets.at(-1).onmessage(); assert.equal(status.dataset.state, 'connected');
+connection.destroy();
+console.log('PASS live/history/restored activity groups, disclosure state, edit reuse, escaping, answer actions, latest button, reduced motion, reader gestures and connection states');

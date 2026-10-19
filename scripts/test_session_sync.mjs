@@ -11,7 +11,7 @@ chat.scrollTop = 200;
 let hidden = false, deferMessages = true;
 Object.defineProperty(document, 'hidden', { get: () => hidden });
 const pending = [], frames = [], timers = new Map(), sockets = [];
-const context = vm.createContext({ window, document, console, performance,
+const context = vm.createContext({ window, document, console, performance, navigator: { onLine: true },
   CustomEvent: window.CustomEvent, location: { protocol: 'http:', host: 'test', hash: '#A' },
   requestAnimationFrame: fn => { frames.push(fn); },
   setTimeout: fn => { const id = Symbol(); timers.set(id, fn); return id; }, clearTimeout: id => timers.delete(id),
@@ -29,8 +29,9 @@ const api = new vm.SyntheticModule(['api'], function() { this.setExport('api', a
   if (!deferMessages) return { items: [{ id: 1, role: 'user', content: 'initial' }], total: 100, lineage: ['A'] };
   return new Promise(resolve => pending.push(resolve));
 }); }, { context });
-const ui = new vm.SyntheticModule(['renderReasoningDetails', 'renderEditDetails'], function() {
+const ui = new vm.SyntheticModule(['renderReasoningDetails', 'renderEditDetails', 'renderActivityGroup'], function() {
   this.setExport('renderReasoningDetails', () => ''); this.setExport('renderEditDetails', () => '');
+  this.setExport('renderActivityGroup', content => content);
 }, { context });
 const modules = new Map([['utils', utils], ['api', api], ['stream-ui', ui]]);
 async function load(name) {

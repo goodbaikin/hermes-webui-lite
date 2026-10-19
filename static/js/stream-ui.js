@@ -179,6 +179,34 @@ export function appendToolArgumentsDelta(contentEl, ev) {
   scrollDetailTail(contentEl, nearBottom);
 }
 
+function updateActivityGroup(group) {
+  if (!group) return;
+  const total = group.querySelectorAll('.tool-card').length;
+  const running = group.querySelectorAll('.tool-card.running').length;
+  const unconfirmed = group.querySelectorAll('.tool-card.unconfirmed').length;
+  group.dataset.running = String(running > 0);
+  group.querySelector('.activity-label').textContent = running
+    ? running + '件の処理を実行中' : unconfirmed
+      ? (total - unconfirmed) + '件完了・' + unconfirmed + '件未確認' : total + '件の処理が完了';
+  group.querySelector('.activity-meta').textContent = running
+    ? (total - running - unconfirmed) + '件完了' : '詳細を見る';
+}
+
+export function renderActivityGroup(content, label, meta, history = false) {
+  return '<details class="activity-group' + (history ? ' history-activity' : '') + '"' +
+    (settings.expandEdits ? ' open' : '') + '><summary><span class="activity-label">' +
+    escapeHtml(label) + '</span><span class="activity-meta">' + escapeHtml(meta) +
+    '</span></summary><div class="activity-items">' + content + '</div></details>';
+}
+
+function getActivityGroup(area) {
+  const previous = Array.from(area.children).filter(el =>
+    !el.matches('.face-ticker, .tool-hud')).pop();
+  if (previous?.classList.contains('activity-group')) return previous;
+  area.insertAdjacentHTML('beforeend', renderActivityGroup('', '', ''));
+  return area.lastElementChild;
+}
+
 export function appendToolBlock(contentEl, toolName, preview, args, toolCallId) {
   if (!toolName || !toolName.trim()) return null;
   preview = preview || toolName;
@@ -219,7 +247,9 @@ export function appendToolBlock(contentEl, toolName, preview, args, toolCallId) 
     (preview ? '<div class="tool-preview">' + escapeHtml(preview) + '</div>' : '') +
     renderEditDetails(toolName, args) +
     '<div class="tool-spinner"></div>';
-  area.appendChild(card);
+  const group = getActivityGroup(area);
+  group.querySelector('.activity-items').appendChild(card);
+  updateActivityGroup(group);
 
   // Move face-ticker to bottom after adding tool card
   const ft = area.querySelector('.face-ticker');
@@ -266,6 +296,7 @@ export function completeToolCard(card, resultPreview) {
     card.appendChild(resultDiv);
   }
 
+  updateActivityGroup(card.closest('.activity-group'));
   const area = card.closest('.stream-area');
   if (area) {
     updateToolHud(area, -1);
@@ -284,19 +315,21 @@ export function completeToolCard(card, resultPreview) {
   }
 }
 
-export function completeAllToolCards(contentEl) {
+export function completeAllToolCards(contentEl, unconfirmed = false) {
   const area = getStreamArea(contentEl);
   area.querySelectorAll('.tool-card.running').forEach(c => {
     c.classList.remove('running');
-    c.classList.add('completed');
+    c.classList.add(unconfirmed ? 'unconfirmed' : 'completed');
     const status = c.querySelector('.tool-status');
-    if (status) status.textContent = 'done';
+    if (status) status.textContent = unconfirmed ? '未確認' : 'done';
     const spinner = c.querySelector('.tool-spinner');
     if (spinner) spinner.remove();
   });
+  area.querySelectorAll('.activity-group').forEach(updateActivityGroup);
   resetToolHud();
   // FaceTickerをdoneモードに（ランダムピック）
   const ticker = area.querySelector('.face-ticker');
+  if (unconfirmed) { ticker?.remove(); return; }
   if (ticker) {
     setFaceTickerMode('done');
     updateFaceTicker(ticker);

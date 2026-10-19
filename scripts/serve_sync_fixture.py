@@ -42,6 +42,9 @@ async def upstream(request):
     if path.startswith('/api/test/'):
         sid = parts[3]
         body = await request.json()
+        if 'messages' in body:
+            messages[sid] = body['messages']
+            return web.json_response({'ok': True})
         if body.get('disconnect'):
             stream = sm.STREAM_MANAGER._sessions[sid]
             for ws in list(stream._browsers):
@@ -77,6 +80,10 @@ async def upstream(request):
                     messages[sid].append({'id': len(messages[sid]) + 1, 'role': 'assistant', 'content': full})
                     await response.write(b'event: run.completed\ndata: {}\n\n')
                     break
+                if data.get('event'):
+                    raw = json.dumps(data.get('data', {}), ensure_ascii=False)
+                    await response.write(f"event: {data['event']}\ndata: {raw}\n\n".encode())
+                    continue
                 delta = data.get('delta', '')
                 full += delta
                 raw = json.dumps({'delta': delta}, ensure_ascii=False)

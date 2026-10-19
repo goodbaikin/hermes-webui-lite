@@ -20,6 +20,7 @@ import { resumeInit, resumeFromBFCache, restartStream } from 'resume';
 import { notify } from 'notify';
 import { initPet } from 'pet';
 import { initSubagents } from 'subagents';
+import { initConversationUI } from 'conversation-ui';
 
 // ============================================================================
 // SERVER-CLIENT SYNC — WebSocket invalidation plus periodic fallback snapshots.
@@ -385,6 +386,7 @@ document.addEventListener('session-title-updated', (e) => {
 document.addEventListener('DOMContentLoaded', async function() {
   try {
     initSubagents();
+    initConversationUI();
     // Initialize connection manager
     if (typeof connection !== 'undefined' && connection.init) {
       connection.init();
@@ -837,7 +839,7 @@ function setupThemePicker(trigger, dropdown) {
 function applyTheme(theme) {
   const body = document.body;
   // Remove all theme classes
-  body.classList.remove('theme-matrix', 'theme-neon', 'theme-amber');
+  body.classList.remove('theme-graphite', 'theme-matrix', 'theme-neon', 'theme-amber');
   // Add selected theme class
   body.classList.add('theme-' + theme);
 

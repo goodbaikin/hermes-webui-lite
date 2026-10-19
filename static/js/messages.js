@@ -4,7 +4,7 @@
 import { $, escapeHtml, formatMarkdown, applyHighlight } from 'utils';
 import { state } from 'store';
 import { api } from 'api';
-import { renderReasoningDetails, renderEditDetails } from 'stream-ui';
+import { renderReasoningDetails, renderEditDetails, renderActivityGroup } from 'stream-ui';
 
 function extractContentText(content) {
   if (typeof content === "string") return content;
@@ -130,6 +130,27 @@ export async function loadLineageMessages(sessionId, opts = {}) {
 // Replaces loadMessages/resume.js/stream-restore.js scattered DOM building.
 // Signature: renderMessages(msgs, { clear, append, streamingState })
 // ============================================================================
+function renderTranscript(msgs) {
+  const output = [];
+  let activity = [];
+  function flushActivity() {
+    if (!activity.length) return;
+    output.push('<div class="message-wrap assistant"><div class="message assistant">' +
+      '<div class="prompt-glyph" aria-hidden="true">┊</div><div class="content">' +
+      renderActivityGroup(activity.map(renderMessage).join(''), '作業の記録', activity.length + '件', true) +
+      '</div></div></div>');
+    activity = [];
+  }
+  for (const message of msgs) {
+    const toolOnly = message.role === 'tool' || (message.role === 'assistant' &&
+      !extractContentText(message.content).trim() && message.tool_calls?.length);
+    if (toolOnly) activity.push(message);
+    else { flushActivity(); output.push(renderMessage(message)); }
+  }
+  flushActivity();
+  return output.join('');
+}
+
 export function renderMessages(msgs, opts = {}) {
   const { clear = true, append = false, streamingState = null, preserveScroll = false } = opts;
   const chatEl = $("chat-messages");
@@ -148,7 +169,7 @@ export function renderMessages(msgs, opts = {}) {
     return;
   }
 
-  const html = msgs.map(m => renderMessage(m)).join("");
+  const html = renderTranscript(msgs);
 
   if (append) {
     chatEl.insertAdjacentHTML('beforeend', html);
@@ -218,7 +239,7 @@ export async function loadOlderMessages() {
     msgs.reverse();
 
     // Prepend older messages to the top
-    const html = msgs.map(m => renderMessage(m)).join("");
+    const html = renderTranscript(msgs);
     el.insertAdjacentHTML('afterbegin', html);
     applyHighlight(el);
 
@@ -238,31 +259,23 @@ export async function loadOlderMessages() {
 export function scrollToBottom() {
   const el = $('chat-messages');
   if (!el) return;
-  const images = el.querySelectorAll('img');
-  let pendingImages = images.length;
-  if (pendingImages === 0) {
-    requestAnimationFrame(() => {
+  const request = _loadRequest;
+  const top = el.scrollTop;
+  requestAnimationFrame(() => {
+    if (request === _loadRequest && Math.abs(el.scrollTop - top) < 2) el.scrollTop = el.scrollHeight;
+  });
+  // Late image loads may follow the tail, but never pull a reader away from history.
+  const followImage = () => {
+    if (request === _loadRequest && el.scrollHeight - el.scrollTop - el.clientHeight < 100) {
       el.scrollTop = el.scrollHeight;
-    });
-  } else {
-    images.forEach(img => {
-      if (img.complete) {
-        pendingImages--;
-      } else {
-        img.addEventListener('load', () => {
-          pendingImages--;
-          if (pendingImages === 0) el.scrollTop = el.scrollHeight;
-        });
-        img.addEventListener('error', () => {
-          pendingImages--;
-          if (pendingImages === 0) el.scrollTop = el.scrollHeight;
-        });
-      }
-    });
-    setTimeout(() => {
-      el.scrollTop = el.scrollHeight;
-    }, 500);
-  }
+    }
+  };
+  el.querySelectorAll('img').forEach(img => {
+    if (!img.complete) {
+      img.addEventListener('load', followImage, { once: true });
+      img.addEventListener('error', followImage, { once: true });
+    }
+  });
 }
 
 export function renderMessage(m) {

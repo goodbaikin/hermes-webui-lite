@@ -13,6 +13,16 @@ export const connection = {
   _sessionRetry: null,
   _sessionBackoff: 500,
 
+  _setSessionStatus(status) {
+    const el = document.getElementById('sync-state');
+    if (!el) return;
+    const labels = { connecting: '接続中', connected: '接続済み',
+      reconnecting: '再接続中', offline: 'オフライン', paused: '待機中', idle: '未接続' };
+    el.dataset.state = status;
+    el.textContent = labels[status];
+    el.title = '会話の更新通知：' + labels[status];
+  },
+
   _watchSession() {
     clearTimeout(this._sessionRetry);
     this._sessionRetry = null;
@@ -20,18 +30,24 @@ export const connection = {
     this._sessionSocket = null;
     if (previous) previous.close();
     const sessionId = state.activeSessionId;
-    if (!sessionId || document.hidden) return;
+    if (!sessionId || document.hidden || !navigator.onLine) {
+      this._setSessionStatus(document.hidden ? 'paused' : !navigator.onLine ? 'offline' : 'idle');
+      return;
+    }
+    this._setSessionStatus('connecting');
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
     const ws = new WebSocket(`${proto}//${location.host}/ws/sync/${encodeURIComponent(sessionId)}`);
     this._sessionSocket = ws;
     ws.onmessage = () => {
       if (this._sessionSocket !== ws || state.activeSessionId !== sessionId) return;
       this._sessionBackoff = 500;
+      this._setSessionStatus('connected');
       document.dispatchEvent(new CustomEvent('server-sync-request', { detail: { sessionId } }));
     };
     ws.onclose = () => {
       if (this._sessionSocket !== ws) return;
       this._sessionSocket = null;
+      this._setSessionStatus(navigator.onLine ? 'reconnecting' : 'offline');
       const delay = this._sessionBackoff * (0.5 + Math.random() * 0.5);
       this._sessionBackoff = Math.min(this._sessionBackoff * 2, 10000);
       this._sessionRetry = setTimeout(() => this._watchSession(), delay);
@@ -66,6 +82,7 @@ export const connection = {
   },
 
   _onOffline() {
+    this._setSessionStatus('offline');
     showConnectionError('オフラインです');
     this._scheduleReconnect();
   },

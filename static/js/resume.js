@@ -279,6 +279,7 @@ export function restartStream(sessionId, msgId, partialText, sinceOffset) {
       resetToolHud();
       const contentEl = document.getElementById(contentElId);
       if (contentEl) {
+        completeAllToolCards(contentEl, true);
         const block = getActiveTextBlock(contentEl);
         block.innerHTML = '<span style="color:#ff6b6b">Error: ' + escapeHtml(err.message || String(err)) + '</span>';
         finalizeThinkingBubble(contentEl);

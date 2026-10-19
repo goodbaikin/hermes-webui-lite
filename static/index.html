@@ -25,6 +25,7 @@
   <link rel="stylesheet" href="/static/css/pet.css?v={{VERSION}}">
   <link rel="stylesheet" href="/static/css/terminal.css?v={{VERSION}}">
   <link rel="stylesheet" href="/static/node_modules/xterm/css/xterm.css?v={{VERSION}}">
+  <link rel="stylesheet" href="/static/css/conversation.css?v={{VERSION}}">
 </head>
 <body>
 <script>
@@ -67,6 +68,7 @@ if (new URLSearchParams(window.location.search).get('pane') === '1') {
       <span id="chat-title">Hermes</span>
     </div>
     <div id="chat-header-right">
+      <span id="sync-state" data-state="idle" role="status" aria-live="polite">未接続</span>
       <button id="terminal-toggle-btn" title="Terminal">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;">
           <rect x="2" y="3" width="20" height="18" rx="2" ry="2"></rect>
@@ -152,6 +154,7 @@ if (new URLSearchParams(window.location.search).get('pane') === '1') {
   </div>
 
   <div id="chat-messages"></div>
+  <button id="scroll-latest" type="button" aria-label="最新のメッセージへ移動" hidden>↓ 最新へ</button>
   <div id="input-area">
     <div id="input-wrapper">
       <div id="attachments"></div>
@@ -161,7 +164,7 @@ if (new URLSearchParams(window.location.search).get('pane') === '1') {
         </button>
         <input type="file" id="upload-input" multiple>
         <span class="input-prompt">❯</span>
-        <textarea id="chat-input" rows="1" placeholder="Message Hermes..."></textarea>
+        <textarea id="chat-input" rows="1" aria-label="メッセージ" placeholder="Message Hermes..."></textarea>
         <button id="send-btn" disabled>→</button>
       </div>
     </div>
@@ -252,6 +255,7 @@ if (new URLSearchParams(window.location.search).get('pane') === '1') {
     "stream-ui": "/static/js/stream-ui.js?v={{VERSION}}",
     "stream-restore": "/static/js/stream-restore.js?v={{VERSION}}",
     "connection": "/static/js/connection.js?v={{VERSION}}",
+    "conversation-ui": "/static/js/conversation-ui.js?v={{VERSION}}",
     "storage": "/static/js/storage.js?v={{VERSION}}",
     "resume": "/static/js/resume.js?v={{VERSION}}",
     "notify": "/static/js/notify.js?v={{VERSION}}",
