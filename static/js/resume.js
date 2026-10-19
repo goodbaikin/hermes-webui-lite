@@ -27,6 +27,7 @@ export async function resumeInit() {
   // サーバー側のストリーミング状態を確認
   try {
     const streamState = await api('GET', '/sessions/' + activeSessionId + '/stream-state');
+    if (state.activeSessionId !== activeSessionId) return;
     if (streamState && streamState.is_streaming) {
       await _restoreFromServerState(activeSessionId, streamState);
       return;
@@ -93,6 +94,7 @@ export function resumeFromBFCache() {
   // サーバーに問い合わせて復元が必要か確認
   api('GET', '/sessions/' + activeSessionId + '/stream-state')
     .then(streamState => {
+      if (state.activeSessionId !== activeSessionId) return;
       if (streamState && streamState.is_streaming) {
         _restoreFromServerState(activeSessionId, streamState);
       }
@@ -124,6 +126,7 @@ async function _restoreFromServerState(sessionId, streamState) {
     // 過去メッセージ取得失敗 → 無視して続行
   }
 
+  if (state.activeSessionId !== sessionId) return;
   const { msgId } = restoreStreamingDOM(chatEl, streamState);
 
   // ストリーミング状態を設定

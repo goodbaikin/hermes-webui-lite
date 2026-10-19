@@ -14,7 +14,6 @@ class StreamClient {
     this.reconnectTimer = null;
     this.lastOffset = 0;
     this.callbacks = null;
-    this._seenOffsets = new Set();  // Deduplicate events by offset
     this._pendingMessage = null;
     this._pendingAttachments = null;
     this._intentionalDisconnect = false;
@@ -27,7 +26,7 @@ class StreamClient {
   _wsUrl(sessionId, sinceOffset) {
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
     let url = `${proto}//${location.host}/ws/stream/${encodeURIComponent(sessionId)}`;
-    if (sinceOffset !== undefined && sinceOffset !== null && sinceOffset > 0) {
+    if (sinceOffset !== undefined && sinceOffset !== null && sinceOffset >= 0) {
       url += `?since=${encodeURIComponent(sinceOffset)}`;
     }
     return url;
@@ -107,8 +106,6 @@ class StreamClient {
         return;
       }
       if (this.sessionId) {
-        // Clear dedup set before reconnect to avoid stale offset issues
-        this._seenOffsets.clear();
         this._connect(this.sessionId, this.lastOffset);
       }
     }, this.reconnectDelay);
@@ -139,13 +136,10 @@ class StreamClient {
       document.dispatchEvent(new CustomEvent('stream-elapsed', { detail: { elapsedMs: data.elapsed_ms } }));
     }
 
-    // Deduplicate by offset — skip if we've already seen this event
+    // The cursor is the next event, matching the server's inclusive replay.
     if (offset !== undefined) {
-      if (this._seenOffsets.has(offset)) {
-        return;
-      }
-      this._seenOffsets.add(offset);
-      this.lastOffset = offset;
+      if (offset < this.lastOffset) return;
+      this.lastOffset = offset + 1;
     }
 
     const cb = this.callbacks;
@@ -367,7 +361,6 @@ class StreamClient {
     this.reconnectCount = 0;
     this._pendingMessage = message || null;
     this._pendingAttachments = attachments || null;
-    this._seenOffsets.clear();  // Clear dedup set for new stream
 
     // Clear any pending reconnect timer from previous session
     if (this.reconnectTimer) {
@@ -386,17 +379,11 @@ class StreamClient {
     }
 
     // Update URL hash with session ID for cross-device sync
-    // sinceOffset > 0 means differential sync (reconnect with missed events)
-    // sinceOffset = 0 or undefined means fresh stream start
-    const isDifferentialSync = typeof sinceOffset === 'number' && sinceOffset > 0;
+    // A zero cursor also means resume; only a new chat may write server state.
+    const isDifferentialSync = typeof sinceOffset === 'number' && sinceOffset >= 0;
     if (!isDifferentialSync && location.hash.substring(1) !== sessionId) {
       // Use history.replaceState to avoid triggering pageshow/resume init
       history.replaceState(null, '', '#' + sessionId);
-    }
-
-    // Register streaming state on server (fire-and-forget fallback only)
-    if (!isDifferentialSync) {
-      this._updateServerState(sessionId, true, message);
     }
 
     this._connect(sessionId, sinceOffset);

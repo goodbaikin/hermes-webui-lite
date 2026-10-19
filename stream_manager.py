@@ -173,8 +173,13 @@ class SessionStream:
     # Browser WebSocket management
     # ------------------------------------------------------------------
 
-    async def add_browser(self, ws: web.WebSocketResponse) -> None:
+    async def add_browser(self, ws: web.WebSocketResponse, since: Optional[int] = None) -> None:
+        # Replay and live delivery share one lock, so a live event cannot jump
+        # ahead of the opening backlog. Events appended during replay wait here.
         async with self._lock:
+            if since is not None:
+                for ev in self.get_events_since(since):
+                    await ws.send_str(ev.to_json())
             self._browsers.add(ws)
             # The newest connection owns user actions for this session. This
             # prevents a delayed interrupt from a replaced WebSocket stopping
@@ -193,21 +198,12 @@ class SessionStream:
         return self._current_browser is ws
 
     async def broadcast(self, payload: str) -> None:
-        """Send JSON payload to all connected browsers."""
-        dead: List[web.WebSocketResponse] = []
+        """Serialize live delivery with a new browser's opening replay."""
         async with self._lock:
-            browsers = list(self._browsers)
-        for ws in browsers:
-            try:
-                await ws.send_str(payload)
-            except (ConnectionResetError, BrokenPipeError, OSError, asyncio.CancelledError):
-                dead.append(ws)
-            except Exception:
-                # Catch-all for any other WebSocket send errors
-                dead.append(ws)
-        if dead:
-            async with self._lock:
-                for ws in dead:
+            for ws in list(self._browsers):
+                try:
+                    await ws.send_str(payload)
+                except (ConnectionResetError, BrokenPipeError, OSError):
                     self._browsers.discard(ws)
 
     async def broadcast_event(self, event: str, data: Dict[str, Any]) -> None:
@@ -435,6 +431,12 @@ class SessionStream:
         if self._stream_started_at:
             data['elapsed_ms'] = int((time.monotonic() - self._stream_started_at) * 1000)
 
+        # Update the snapshot before yielding to socket IO. A snapshot cursor
+        # must never include an event whose contents are not in the snapshot yet.
+        callbacks = self._event_callbacks
+        if event_name not in ('run.completed', 'run.failed', 'run.cancelled', 'run.error', 'done'):
+            if callbacks and 'on_sse_event' in callbacks:
+                callbacks['on_sse_event'](self.session_id, event_name, event_data)
         await self.broadcast_event(event_name, data)
 
         # If stream ended, mark SSE as inactive to stop reading
@@ -447,8 +449,8 @@ class SessionStream:
                 self._last_response_duration_ms = int((self._stream_ended_at - self._stream_started_at) * 1000)
             else:
                 self._last_response_duration_ms = 0
-            # Clear buffer after stream ends so next stream starts fresh
-            self._clear_buffer()
+            # Keep the terminal frame for viewers reconnecting after completion.
+            # A fresh chat clears the previous run's buffer before starting.
             # Notify server-side state management for cross-device sync
             callbacks = getattr(self, '_event_callbacks', None) or {}
             if callbacks and 'on_stream_end' in callbacks:
@@ -458,13 +460,7 @@ class SessionStream:
                     pass
             return  # Stop processing after stream end events
 
-        # Notify server-side state management for cross-device sync (non-end events only)
-        callbacks = self._event_callbacks
-        if callbacks and 'on_sse_event' in callbacks:
-            try:
-                callbacks['on_sse_event'](self.session_id, event_name, event_data)
-            except Exception:
-                pass
+        # Snapshot updates happen before broadcast above, without an IO gap.
 
     # ------------------------------------------------------------------
     # Chat initiation
@@ -583,22 +579,12 @@ class StreamManager:
         await ws.prepare(request)
 
         stream = await self.get_or_create(session_id)
-        await stream.add_browser(ws)
-
-        # Diff sync: replay missed events (only when since parameter is explicitly provided)
         since_str = request.query.get("since")
-        if since_str is not None:
-            try:
-                since = int(since_str)
-            except ValueError:
-                since = 0
-            if since > 0:
-                missed = stream.get_events_since(since)
-                for ev in missed:
-                    try:
-                        await ws.send_str(ev.to_json())
-                    except Exception:
-                        break
+        try:
+            since = max(0, int(since_str)) if since_str is not None else None
+        except ValueError:
+            since = 0
+        await stream.add_browser(ws, since=since)
 
         client_session = await self._get_client_session()
 
@@ -675,7 +661,6 @@ class StreamManager:
                             await ws.send_str(json.dumps({
                                 "event": "run.busy",
                                 "data": {"session_id": session_id, "error": "Stream already active"},
-                                "offset": stream.get_last_offset(),
                             }, ensure_ascii=False))
                             continue
 
@@ -700,7 +685,6 @@ class StreamManager:
                     await ws.send_str(json.dumps({
                         "event": "pong",
                         "data": {"timestamp": time.time()},
-                        "offset": stream.get_last_offset(),
                     }, ensure_ascii=False))
 
                 elif msg_type == "interrupt":
@@ -713,7 +697,6 @@ class StreamManager:
                     await ws.send_str(json.dumps({
                         "event": "run.interrupt_ack",
                         "data": {"session_id": session_id, "interrupted": interrupted},
-                        "offset": stream.get_last_offset(),
                     }, ensure_ascii=False))
 
                 elif msg_type == "get_models":
@@ -730,7 +713,6 @@ class StreamManager:
                                 await ws.send_str(json.dumps({
                                     "event": "models.push",
                                     "data": models_data,
-                                    "offset": stream.get_last_offset(),
                                 }, ensure_ascii=False))
                     except Exception:
                         pass
@@ -749,7 +731,6 @@ class StreamManager:
                                 await ws.send_str(json.dumps({
                                     "event": "config.push",
                                     "data": config_data,
-                                    "offset": stream.get_last_offset(),
                                 }, ensure_ascii=False))
                     except Exception:
                         pass

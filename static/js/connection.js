@@ -9,8 +9,42 @@ export const connection = {
   _backoffMs: 1000,
   _maxBackoff: 30000,
   _healthCheckInterval: null,
+  _sessionSocket: null,
+  _sessionRetry: null,
+  _sessionBackoff: 500,
+
+  _watchSession() {
+    clearTimeout(this._sessionRetry);
+    this._sessionRetry = null;
+    const previous = this._sessionSocket;
+    this._sessionSocket = null;
+    if (previous) previous.close();
+    const sessionId = state.activeSessionId;
+    if (!sessionId || document.hidden) return;
+    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const ws = new WebSocket(`${proto}//${location.host}/ws/sync/${encodeURIComponent(sessionId)}`);
+    this._sessionSocket = ws;
+    ws.onmessage = () => {
+      if (this._sessionSocket !== ws || state.activeSessionId !== sessionId) return;
+      this._sessionBackoff = 500;
+      document.dispatchEvent(new CustomEvent('server-sync-request', { detail: { sessionId } }));
+    };
+    ws.onclose = () => {
+      if (this._sessionSocket !== ws) return;
+      this._sessionSocket = null;
+      const delay = this._sessionBackoff * (0.5 + Math.random() * 0.5);
+      this._sessionBackoff = Math.min(this._sessionBackoff * 2, 10000);
+      this._sessionRetry = setTimeout(() => this._watchSession(), delay);
+    };
+  },
 
   init() {
+    this._watchSession();
+    state.subscribe((oldState, newState) => {
+      if (oldState.activeSessionId !== newState.activeSessionId) this._watchSession();
+    });
+    document.addEventListener('visibilitychange', () => this._watchSession());
+    window.addEventListener('online', () => this._watchSession());
     window.addEventListener('online', () => this._onOnline());
     window.addEventListener('offline', () => this._onOffline());
     // Listen for WebSocket-pushed health data (avoids extra HTTP requests)
@@ -60,6 +94,10 @@ export const connection = {
   },
 
   destroy() {
+    const ws = this._sessionSocket;
+    this._sessionSocket = null;
+    if (ws) ws.close();
+    clearTimeout(this._sessionRetry);
     if (this._healthCheckInterval) {
       clearInterval(this._healthCheckInterval);
     }

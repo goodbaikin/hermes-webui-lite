@@ -30,6 +30,7 @@ export function createTextBlock(text) {
  * Returns { msgId, contentElId } for restartStream.
  */
 export function restoreStreamingDOM(chatEl, streamState) {
+  const follow = chatEl.scrollHeight - chatEl.scrollTop - chatEl.clientHeight < 100;
   // 1. Render user message ONLY if not already present in DOM
   if (streamState.user_message) {
     const userText = streamState.user_message;
@@ -181,9 +182,11 @@ export function restoreStreamingDOM(chatEl, streamState) {
   const ft = area.querySelector('.face-ticker');
   if (ft) area.appendChild(ft);
 
-  requestAnimationFrame(() => {
-    chatEl.scrollTop = chatEl.scrollHeight;
-  });
+  if (follow) {
+    requestAnimationFrame(() => {
+      chatEl.scrollTop = chatEl.scrollHeight;
+    });
+  }
 
   return { msgId, contentElId };
 }

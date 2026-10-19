@@ -23,6 +23,10 @@ export function clearMessages() {
 }
 
 // Pagination state per session
+let _loadRequest = 0;
+state.subscribe((oldState, newState) => {
+  if (oldState.activeSessionId !== newState.activeSessionId) ++_loadRequest;
+});
 const _paginationState = new Map(); // sessionId -> { offset, total, hasMore, isLoading }
 
 function _getPaginationState(sessionId) {
@@ -127,9 +131,11 @@ export async function loadLineageMessages(sessionId, opts = {}) {
 // Signature: renderMessages(msgs, { clear, append, streamingState })
 // ============================================================================
 export function renderMessages(msgs, opts = {}) {
-  const { clear = true, append = false, streamingState = null } = opts;
+  const { clear = true, append = false, streamingState = null, preserveScroll = false } = opts;
   const chatEl = $("chat-messages");
   if (!chatEl) return;
+  const scrollTop = chatEl.scrollTop;
+  const follow = !preserveScroll || chatEl.scrollHeight - scrollTop - chatEl.clientHeight < 100;
 
   if (clear && !append) {
     chatEl.innerHTML = "";
@@ -151,15 +157,18 @@ export function renderMessages(msgs, opts = {}) {
   }
 
   applyHighlight(chatEl);
-  scrollToBottom();
+  if (follow) scrollToBottom();
+  else chatEl.scrollTop = scrollTop;
 }
 
 export async function loadMessages(opts = {}) {
   const sessionId = opts.sessionId || state.activeSessionId;
   if (!sessionId) return;
   const ps = _getPaginationState(sessionId);
+  const request = ++_loadRequest;
   try {
     const data = await loadLineageMessages(sessionId, { limit: 50 });
+    if (request !== _loadRequest || (opts.skipIfStreaming && state.streamingSessions.has(sessionId))) return;
     const msgs = data.items || [];
 
     // Do not let a slow response from a previous session wipe the current DOM.
@@ -176,7 +185,7 @@ export async function loadMessages(opts = {}) {
     const titleEl = $("chat-title");
     if (titleEl) titleEl.textContent = session?.title || "New chat";
 
-    renderMessages(msgs, { clear: true });
+    renderMessages(msgs, { clear: true, preserveScroll: opts.preserveScroll });
   } catch (e) {
     console.error("Failed to load messages:", e);
   }
@@ -185,6 +194,8 @@ export async function loadMessages(opts = {}) {
 export async function loadOlderMessages() {
   if (!state.activeSessionId) return;
   const ps = _getPaginationState(state.activeSessionId);
+  const sessionId = state.activeSessionId;
+  const request = _loadRequest;
   if (ps.isLoading || !ps.hasMore) return;
   ps.isLoading = true;
 
@@ -193,8 +204,9 @@ export async function loadOlderMessages() {
 
   try {
     const nextOffset = ps.offset + 50;
-    const url = "/sessions/" + state.activeSessionId + "/messages?limit=50&offset=" + nextOffset + "&order=desc";
+    const url = "/sessions/" + sessionId + "/messages?limit=50&offset=" + nextOffset + "&order=desc";
     const data = await api("GET", url);
+    if (request !== _loadRequest || sessionId !== state.activeSessionId) return;
     const msgs = data.items || [];
     if (!msgs.length) {
       ps.hasMore = false;

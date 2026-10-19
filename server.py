@@ -64,6 +64,41 @@ _MAX_SSE_BUFFER_SIZE = 100  # In-memory cache: only recent events for fast path
 # In-memory cache (fast path) — file is the source of truth for replay
 _streaming_states = {}
 _sse_event_buffers = {}
+_session_watchers = {}
+
+
+def _notify_session_changed(session_id):
+    # Coalesce invalidations, not transcript content. The HTTP snapshot is truth.
+    for queue in _session_watchers.get(session_id, ()):
+        if queue.empty():
+            queue.put_nowait(None)
+
+
+async def websocket_session_sync(request):
+    session_id = request.match_info['session_id']
+    ws = web.WebSocketResponse(heartbeat=20)
+    await ws.prepare(request)
+    queue = asyncio.Queue(maxsize=1)
+    watchers = _session_watchers.setdefault(session_id, set())
+    watchers.add(queue)
+    queue.put_nowait(None)  # Subscribe before asking the browser to read baseline.
+
+    async def publish():
+        while not ws.closed:
+            await queue.get()
+            await ws.send_json({'session_id': session_id})
+
+    task = asyncio.create_task(publish())
+    try:
+        async for _ in ws:
+            pass  # Observation only: this socket never accepts agent commands.
+    finally:
+        watchers.discard(queue)
+        if not watchers:
+            _session_watchers.pop(session_id, None)
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+    return ws
 
 
 def _events_path(session_id):
@@ -165,8 +200,11 @@ def _set_streaming_state(session_id, run_id=None, partial_response=None, tool_ca
             json.dump(state, f, ensure_ascii=False)
         finally:
             fcntl.flock(f.fileno(), fcntl.LOCK_UN)
-    # Update in-memory cache
+    # Update in-memory cache; notify only on a transition into streaming.
+    was_streaming = session_id in _streaming_states
     _streaming_states[session_id] = state
+    if not was_streaming:
+        _notify_session_changed(session_id)
 
 
 def _clear_streaming_state(session_id):
@@ -174,7 +212,8 @@ def _clear_streaming_state(session_id):
     path = _state_path(session_id)
     if path.exists():
         path.unlink()
-    _streaming_states.pop(session_id, None)
+    if _streaming_states.pop(session_id, None) is not None:
+        _notify_session_changed(session_id)
 
 
 def _get_streaming_state(session_id):
@@ -1549,7 +1588,8 @@ async def handle_update_stream_state(request):
     run_id = body.get("run_id")
     partial_response = body.get("partial_response")
     if is_streaming:
-        _set_streaming_state(session_id, run_id=run_id, partial_response=partial_response, is_streaming=True)
+        if _get_streaming_state(session_id) is None or partial_response is not None:
+            _set_streaming_state(session_id, run_id=run_id, partial_response=partial_response, is_streaming=True)
     else:
         _clear_streaming_state(session_id)
     return web.json_response({"ok": True, "session_id": session_id, "is_streaming": is_streaming})
@@ -1667,6 +1707,7 @@ def create_app():
     application.router.add_put("/api/{path:.*}", proxy)
     application.router.add_patch("/api/{path:.*}", proxy)
     application.router.add_delete("/api/{path:.*}", proxy)
+    application.router.add_get("/ws/sync/{session_id}", websocket_session_sync)
     application.router.add_get("/ws/stream/{session_id}", websocket_stream)
     application.router.add_get("/ws", websocket_proxy)
     application.router.add_get("/ws/terminal/{session_id}", terminal_websocket)

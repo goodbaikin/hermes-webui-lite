@@ -22,8 +22,8 @@ import { initPet } from 'pet';
 import { initSubagents } from 'subagents';
 
 // ============================================================================
-// SERVER-CLIENT SYNC — Periodic polling to keep streaming state in sync
-// Client state wins when there's a mismatch (user experience first).
+// SERVER-CLIENT SYNC — WebSocket invalidation plus periodic fallback snapshots.
+// The server owns run state; late reads must not override newer UI transitions.
 // ============================================================================
 let _syncTimer = null;
 let _syncIntervalMs = 30000; // 30 seconds
@@ -33,79 +33,64 @@ function startServerSync() {
   _syncTimer = setInterval(_pollServerState, _syncIntervalMs);
 }
 
-function stopServerSync() {
-  if (_syncTimer) {
-    clearInterval(_syncTimer);
-    _syncTimer = null;
-  }
-}
+let _syncRequest = 0;
+let _sessionSelection = 0;
+let _sessionLoad = Promise.resolve();
 
-async function _pollServerState() {
+async function _pollServerState(refreshTranscript = false) {
   const activeSessionId = state.activeSessionId;
-  if (!activeSessionId) return;
+  if (!activeSessionId || document.hidden) return;
+  const request = ++_syncRequest;
+  const selection = _sessionSelection;
+  const current = () => request === _syncRequest && selection === _sessionSelection && activeSessionId === state.activeSessionId;
 
   try {
-    const serverState = await api('GET', '/sessions/' + activeSessionId + '/stream-state');
-    if (!serverState) return;
-
+    await _sessionLoad;
+    if (!current()) return;
+    let serverState = await api('GET', '/sessions/' + activeSessionId + '/stream-state');
+    if (!current() || !serverState) return;
     const clientStreaming = state.streamingSessions.has(activeSessionId);
-    const serverStreaming = serverState.is_streaming;
-
-    // Mismatch: server says streaming but client doesn't → resume
-    if (serverStreaming && !clientStreaming) {
-      window._clientOnlyStreamingStart = null;
+    if (serverState.is_streaming && !clientStreaming) {
+      // History first, then a fresh snapshot: the run may finish during loading.
+      await loadMessages({ sessionId: activeSessionId, preserveScroll: true, skipIfStreaming: true });
+      if (!current()) return;
+      serverState = await api('GET', '/sessions/' + activeSessionId + '/stream-state');
+      if (!current() || state.streamingSessions.has(activeSessionId)) return;
+      if (!serverState.is_streaming) {
+        await loadMessages({ sessionId: activeSessionId, preserveScroll: true, skipIfStreaming: true });
+        return;
+      }
       const chatEl = $('chat-messages');
-      let msgId = serverState.msg_id;
-      if (chatEl) {
-        const restored = restoreStreamingDOM(chatEl, serverState);
-        msgId = restored.msgId || msgId || 'msg-sync-' + Date.now();
-      }
+      if (!chatEl) return;
+      const { msgId } = restoreStreamingDOM(chatEl, serverState);
       state.dispatch({ type: 'STREAMING_START', payload: { sessionId: activeSessionId, msgId } });
-      const lastOffset = serverState.last_offset || 0;
-      if (typeof restartStream === 'function') {
-        restartStream(activeSessionId, msgId, serverState.partial_response || '', lastOffset);
-      }
+      restartStream(activeSessionId, msgId, serverState.partial_response || '', serverState.last_offset || 0);
       return;
     }
-
-    // Mismatch: client says streaming but server doesn't → client wins temporarily,
-    // but if server hasn't reported streaming for 60s, force client to stop
-    if (!serverStreaming && clientStreaming) {
-      const clientOnlyDuration = window._clientOnlyStreamingStart
-        ? Date.now() - window._clientOnlyStreamingStart
-        : 0;
-      if (!window._clientOnlyStreamingStart) {
-        window._clientOnlyStreamingStart = Date.now();
-      }
-      if (clientOnlyDuration > 60000) {
-        // Server has been reporting not-streaming for 60s — force stop client
-        console.warn('[ServerSync] Server not streaming for 60s, forcing client stop');
+    if (!serverState.is_streaming && clientStreaming) {
+      // Allow the stream socket to deliver its terminal event before fallback.
+      const since = window._clientOnlyStreamingStart ||= Date.now();
+      if (Date.now() - since > 60000) {
+        streamClient.disconnect(activeSessionId);
         state.dispatch({ type: 'STREAMING_END', payload: { sessionId: activeSessionId } });
         document.dispatchEvent(new CustomEvent('stream-finished'));
-        window._clientOnlyStreamingStart = null;
-      } else {
-        console.log('[ServerSync] Server reports not streaming, but client is. Keeping client state (' + Math.round(clientOnlyDuration/1000) + 's)');
       }
       return;
     }
-    // Reset client-only timer when server agrees
-    if (serverStreaming && clientStreaming) {
-      window._clientOnlyStreamingStart = null;
-    }
-
-    // Both agree: update response duration if available
-    if (serverState.response_duration_ms > 0 && typeof stopStatusBar === 'function') {
-      stopStatusBar(serverState.response_duration_ms);
-    }
-    // Reset client-only timer when both agree on non-streaming
-    if (!serverStreaming && !clientStreaming) {
-      window._clientOnlyStreamingStart = null;
+    window._clientOnlyStreamingStart = null;
+    if (!serverState.is_streaming && refreshTranscript) {
+      await loadMessages({ sessionId: activeSessionId, preserveScroll: true, skipIfStreaming: true });
     }
   } catch (e) {
-    // Silent fail — don't disrupt UX on sync failure
     console.log('[ServerSync] Poll failed:', e.message || e);
   }
 }
+
+document.addEventListener('server-sync-request', (e) => {
+  if (e.detail?.sessionId !== state.activeSessionId) return;
+  _pollServerState(true);
+  loadSessions();
+});
 
 // Re-export for global access during transition
 window.$ = $;
@@ -157,6 +142,12 @@ state.subscribe((oldState, newState, action) => {
   const attachmentsChanged = oldState.attachments?.length !== newState.attachments?.length;
   const activeSessionChanged = oldState.activeSessionId !== newState.activeSessionId;
 
+  if (streamingChanged || activeSessionChanged) {
+    ++_syncRequest;
+    window._clientOnlyStreamingStart = null;
+  }
+  if (activeSessionChanged) ++_sessionSelection;
+
   if (streamingChanged || attachmentsChanged || activeSessionChanged) {
     updateSendButton('chat');
     updateSendButton('landing');
@@ -196,44 +187,43 @@ state.subscribe((oldState, newState, action) => {
 
   // Session switch handling — unified in store.subscribe()
   if (action && action.type === 'SET_ACTIVE_SESSION' && oldState.activeSessionId !== newState.activeSessionId) {
+    if (oldState.activeSessionId) streamClient.disconnect(oldState.activeSessionId);
     const id = newState.activeSessionId;
     if (id) {
       persistSplitSession(id);
-      _handleSessionSwitch(id);
+      _sessionLoad = _handleSessionSwitch(id);
     }
   }
 });
 
 async function _handleSessionSwitch(id) {
+  const selection = _sessionSelection;
+  const current = () => selection === _sessionSelection && state.activeSessionId === id;
   hideLandingView();
 
-  // Clear chat messages before loading new session to prevent stale content
   const chatEl = $('chat-messages');
   if (chatEl) chatEl.innerHTML = '';
+  await loadMessages({ sessionId: id });
+  if (!current()) return;
 
-  // Check if this session is actively streaming on the server
   let streamState = null;
   try {
     const data = await api('GET', '/sessions/' + id + '/stream-state');
-    if (data.is_streaming) streamState = data;
+    if (!current()) return;
+    streamState = data;
   } catch (e) {
-    // Ignore
+    // Keep loaded history visible when the state endpoint is unavailable.
   }
+  if (!current()) return;
 
-  if (streamState) {
-    // Load parent + continuation messages first, then restore streaming state on top.
-    const hasStreamingDom = chatEl.querySelector('[data-streaming="true"]') !== null;
-    if (!hasStreamingDom) {
-      await loadMessages({ sessionId: id });
-    }
+  if (streamState?.is_streaming && !chatEl.querySelector('[data-streaming="true"]')) {
     const { msgId } = restoreStreamingDOM(chatEl, streamState);
     state.dispatch({ type: 'STREAMING_START', payload: { sessionId: id, msgId } });
-    const lastOffset = streamState.last_offset || 0;
-      if (typeof restartStream === 'function') {
-        restartStream(id, msgId, streamState.partial_response || '', lastOffset);
-      }
-  } else {
-    await loadMessages();
+    restartStream(id, msgId, streamState.partial_response || '', streamState.last_offset || 0);
+  } else if (streamState && !streamState.is_streaming &&
+             !chatEl.querySelector('[data-streaming="true"]') && state.streamingSessions.has(id)) {
+    // A run can finish while this device is viewing another conversation.
+    state.dispatch({ type: 'STREAMING_END', payload: { sessionId: id } });
   }
 
   // Start polling context usage for this session
@@ -245,6 +235,7 @@ async function _handleSessionSwitch(id) {
   if (typeof initStatusBar === 'function') {
     await initStatusBar(id);
   }
+  if (!current()) return;
   // Update terminal session ID
   if (typeof initTerminal === 'function') {
     initTerminal(id);
@@ -333,12 +324,11 @@ document.addEventListener('stream-finished', async () => {
     }
     history.replaceState(null, '', '#' + pendingContinuation);
   }
-  if (state.activeSessionId) await loadMessages({ sessionId: state.activeSessionId });
+  if (state.activeSessionId) await loadMessages({ sessionId: state.activeSessionId, preserveScroll: true, skipIfStreaming: true });
 
   renderSessions();
   stopStatusBar();
-  // Stop server sync when streaming ends
-  stopServerSync();
+  // Keep watching after completion: another device can start the next turn.
   // Reset client-only streaming timer
   window._clientOnlyStreamingStart = null;
   // Notification on stream completion
@@ -439,41 +429,10 @@ document.addEventListener('DOMContentLoaded', async function() {
       showLandingView();
     }
 
-    // リロード時: サーバー側のストリーミング状態を確認して store を復元
-    let _restoredResponseDuration = 0;
-    let _restoredStreamState = null;
-    let _wasStreaming = false;
-    if (state.activeSessionId) {
-      try {
-        _restoredStreamState = await api('GET', '/sessions/' + state.activeSessionId + '/stream-state');
-        if (_restoredStreamState && _restoredStreamState.is_streaming) {
-          _wasStreaming = true;
-          const chatEl = $('chat-messages');
-          if (chatEl) {
-            // 過去のメッセージを先に読み込む（圧縮 continuation の親も含める）
-            if (!chatEl.querySelector('[data-streaming="true"]')) {
-              await loadMessages({ sessionId: state.activeSessionId });
-            }
-            const { msgId } = restoreStreamingDOM(chatEl, _restoredStreamState);
-            state.dispatch({ type: 'STREAMING_START', payload: { sessionId: state.activeSessionId, msgId } });
-            const lastOffset = _restoredStreamState.last_offset || 0;
-            if (typeof restartStream === 'function') {
-              restartStream(state.activeSessionId, msgId, _restoredStreamState.partial_response || '', lastOffset);
-            }
-          }
-        }
-        if (_restoredStreamState && _restoredStreamState.response_duration_ms > 0) {
-          _restoredResponseDuration = _restoredStreamState.response_duration_ms;
-        }
-      } catch (e) {
-        // Ignore
-      }
-    }
-
-    // サーバー復元後、フォールバック復元を試行（localStorageからの復元など）
-    if (typeof resumeInit === 'function') {
-      await resumeInit();
-    }
+    // Session selection owns restoration. Do not race it with a second startup
+    // snapshot or revive an unrelated localStorage stream from another tab.
+    await _sessionLoad;
+    const _wasStreaming = state.streamingSessions.has(state.activeSessionId);
 
     // Initialize model picker after session loading (sequential to avoid connection stall)
     
@@ -494,8 +453,6 @@ document.addEventListener('DOMContentLoaded', async function() {
     // ストリーミング中ならリアルタイムタイマー開始、停止中なら返答時間を復元
     if (_wasStreaming && typeof startStatusBar === 'function') {
       startStatusBar();
-    } else if (_restoredResponseDuration > 0 && typeof stopStatusBar === 'function') {
-      stopStatusBar(_restoredResponseDuration);
     }
 
     // Poll context usage immediately to show context gauge
@@ -644,7 +601,7 @@ document.addEventListener('DOMContentLoaded', async function() {
           clearTimeout(scrollTimeout);
           scrollTimeout = setTimeout(() => {
             requestAnimationFrame(() => {
-              chatMessages.scrollTop = chatMessages.scrollHeight;
+              if (shouldAutoScroll) chatMessages.scrollTop = chatMessages.scrollHeight;
             });
           }, 100);
         }
