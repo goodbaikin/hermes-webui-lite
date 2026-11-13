@@ -50,7 +50,7 @@ function goalHtml() {
     : !_goal
       ? 'Goal'
       : _goal.status === 'active'
-        ? `Goal ${fmtNumber(_goal.turns_used)}/${fmtNumber(_goal.max_turns)}`
+        ? `Goal ${Number(_goal.turns_used || 0).toLocaleString()}/${Number(_goal.max_turns || 0).toLocaleString()}`
         : `Goal ${_goal.status}`;
   return `<button id="session-goal-trigger" class="status-runtime-chip goal-chip ${escapeAttr(status)}" title="${escapeAttr(_goal?.title || 'Set a standing goal')}">
     <span class="goal-dot" aria-hidden="true"></span><span>${escapeHtml(label)}</span>

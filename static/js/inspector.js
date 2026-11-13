@@ -12,6 +12,7 @@ let _activeRequest = 0;
 let _initialized = false;
 let _lastInspectorData = null;
 let _control = null;
+let _goalActionPending = false;
 
 function fmtNumber(value) {
   const n = Number(value || 0);
@@ -109,9 +110,9 @@ function renderGoal(control, isRunning) {
     </label>`;
   const actions = goal ? `
     <button type="button" data-goal-action="save"${disabled}>Save</button>
-    <button type="button" data-goal-action="${goal.status === 'paused' ? 'resume' : 'pause'}"${disabled}>${goal.status === 'paused' ? 'Resume' : 'Pause'}</button>
+    <button type="button" data-goal-action="${goal.status === 'paused' ? 'resume' : 'pause'}"${goal.status === 'paused' ? disabled : ''}>${goal.status === 'paused' ? 'Resume' : 'Pause'}</button>
     ${goal.status === 'active' && control?.continuation_prompt ? `<button type="button" class="primary" data-goal-action="continue"${disabled}>Continue</button>` : ''}
-    <button type="button" class="danger" data-goal-action="clear"${disabled}>Clear</button>` : `
+    <button type="button" class="danger" data-goal-action="clear">Clear</button>` : `
     <button type="button" class="primary" data-goal-action="save"${disabled}>Set goal</button>`;
   const stateText = goal
     ? `${goal.status} · ${fmtNumber(goal.turns_used)}/${fmtNumber(goal.max_turns)} turns`
@@ -119,6 +120,9 @@ function renderGoal(control, isRunning) {
   return `<section class="inspector-section inspector-goal">
     <div class="inspector-section-title"><span>Goal</span><small>${escapeHtml(stateText)}</small></div>
     ${field('title', 'Objective', goal?.title || '', 2)}
+    <label class="goal-field"><span>Turn budget (optional)</span>
+      <input type="number" min="1" max="100000" step="1" data-goal-field="max_turns" value="${escapeHtml(goal?.max_turns ?? '')}"${disabled}>
+    </label>
     <details${goal ? '' : ' open'}>
       <summary>Completion contract</summary>
       ${field('outcome', 'Outcome', contract.outcome)}
@@ -130,7 +134,7 @@ function renderGoal(control, isRunning) {
     ${goal?.last_reason ? `<div class="goal-decision"><strong>${escapeHtml(goal.last_verdict || 'status')}</strong><span>${escapeHtml(goal.last_reason)}</span></div>` : ''}
     ${control?.decision?.message ? `<div class="goal-decision"><span>${escapeHtml(control.decision.message)}</span></div>` : ''}
     <div class="goal-actions">${actions}</div>
-    ${isRunning ? '<div class="inspector-empty">Goal controls unlock when the current turn finishes.</div>' : ''}
+    ${isRunning ? '<div class="inspector-empty">Pause takes effect at the next turn boundary. Clear removes the standing goal, not the current turn.</div>' : ''}
   </section>`;
 }
 
@@ -271,7 +275,12 @@ function updateControl(control) {
 
 function goalBody() {
   const value = name => _content.querySelector(`[data-goal-field="${name}"]`)?.value?.trim() || '';
+  const budget = value('max_turns');
+  if (budget && (!Number.isSafeInteger(Number(budget)) || Number(budget) < 1)) {
+    throw new Error('Turn budget must be a positive integer.');
+  }
   return {
+    ...(budget ? { max_turns: Number(budget) } : _control?.goal?.max_turns ? { max_turns: _control.goal.max_turns } : {}),
     title: value('title'),
     contract: {
       outcome: value('outcome'),
@@ -285,16 +294,13 @@ function goalBody() {
 
 async function handleGoalAction(action) {
   const sessionId = state.activeSessionId;
-  if (!sessionId || state.streamingSessions.has(sessionId)) return;
+  const requestId = _activeRequest;
+  if (!sessionId || (state.streamingSessions.has(sessionId) && !['pause', 'clear'].includes(action))) return;
   if (action === 'continue') {
     const prompt = _control?.continuation_prompt;
     if (!prompt) return;
     closeInspector();
-    const input = document.getElementById('chat-input');
-    if (!input) return;
-    input.value = prompt;
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    await sendMessage();
+    await sendMessage({ sessionId, prompt });
     return;
   }
 
@@ -309,8 +315,12 @@ async function handleGoalAction(action) {
   } else {
     control = await api('POST', '/sessions/' + encodeURIComponent(sessionId) + '/goal/action', { action });
   }
-  if (state.activeSessionId !== sessionId) return;
+  if (state.activeSessionId !== sessionId || requestId !== _activeRequest) return;
   updateControl(control);
+  if (['save', 'resume'].includes(action) && control?.continuation_prompt && !state.streamingSessions.has(sessionId)) {
+    closeInspector();
+    await sendMessage({ sessionId, prompt: control.continuation_prompt });
+  }
 }
 
 export async function openInspector() {
@@ -352,12 +362,15 @@ export function initInspector() {
     const actionButton = event.target.closest?.('[data-goal-action]');
     if (!actionButton || !_modal?.contains(actionButton)) return;
     event.preventDefault();
+    if (_goalActionPending) return;
+    _goalActionPending = true;
     actionButton.disabled = true;
     handleGoalAction(actionButton.dataset.goalAction).catch(error => {
       if (_content) {
         _content.insertAdjacentHTML('afterbegin', `<div class="inspector-error">Goal action failed.<small>${escapeHtml(error?.message || String(error))}</small></div>`);
       }
     }).finally(() => {
+      _goalActionPending = false;
       actionButton.disabled = false;
     });
   });

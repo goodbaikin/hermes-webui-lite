@@ -319,21 +319,22 @@ function makeStreamCallbacks(chatEl, contentElId, msgId, sessionId) {
 // ============================================================================
 const _sendLocks = new Map(); // sessionId -> boolean
 
-export async function sendMessage() {
+export async function sendMessage(continuation = null) {
   const sessionId = state.activeSessionId || '_new';
+  if (continuation && continuation.sessionId !== state.activeSessionId) return;
   if (_sendLocks.get(sessionId)) return;
   _sendLocks.set(sessionId, true);
   try {
-    await _sendMessageImpl();
+    await _sendMessageImpl(continuation);
   } finally {
     _sendLocks.delete(sessionId);
   }
 }
 
-async function _sendMessageImpl() {
+async function _sendMessageImpl(continuation = null) {
   const input = $('chat-input');
-  let text = input.value.trim();
-  const currentAttachments = state.attachments.slice();
+  let text = continuation ? continuation.prompt.trim() : input.value.trim();
+  const currentAttachments = continuation ? [] : state.attachments.slice();
   if (!text && currentAttachments.length === 0) return;
 
   // Prevent sending if this session is already streaming (double-click protection)
@@ -411,16 +412,16 @@ async function _sendMessageImpl() {
   while (userWrap.firstChild) frag.appendChild(userWrap.firstChild);
   chatEl.appendChild(frag);
 
-  input.value = '';
-  resetInputHeight();
-  state.dispatch({ type: 'SET_ATTACHMENTS', payload: [] });
-  renderAttachments();
-  updateSendButton('chat');
-  if (state.activeSessionId && typeof storage !== 'undefined') {
-    storage.clearDraft(state.activeSessionId);
-  }
-  if (typeof storage !== 'undefined') {
-    storage.clearDraft('landing');
+  if (!continuation) {
+    input.value = '';
+    resetInputHeight();
+    state.dispatch({ type: 'SET_ATTACHMENTS', payload: [] });
+    renderAttachments();
+    updateSendButton('chat');
+    if (state.activeSessionId && typeof storage !== 'undefined') {
+      storage.clearDraft(state.activeSessionId);
+    }
+    if (typeof storage !== 'undefined') storage.clearDraft('landing');
   }
 
   // --- 3. Render assistant placeholder ---
