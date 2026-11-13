@@ -41,6 +41,13 @@ async def check():
     assert items[1]['content'] == '{"content":"partial"}'
     assert items[1]['tool_call_id'] == 'c'
     assert body['partial_response'] == '', 'reasoning must not leak into assistant answer text'
+    for name, data in [('tool.started', {'tool_call_id': 'node', 'tool_name': 'node_computer_use', 'preview': 'Acquire main'}),
+                       ('tool.progress', {'tool_name': 'node_computer_use', 'preview': 'Waiting for main', 'args': {'node_id': 'main'}})]:
+        await stream._parse_and_broadcast(f'event: {name}\ndata: {json.dumps(data)}\n\n')
+    server._streaming_states.clear()
+    restored = server._get_streaming_state('probe')
+    assert restored['tool_cards'][-1]['preview'] == 'Waiting for main'
+    assert restored['tool_cards'][-1]['args']['node_id'] == 'main'
     print('PASS: SSE-to-WebSocket bridge, replay, persisted state and stream-state HTTP route')
 
 if __name__ == '__main__':

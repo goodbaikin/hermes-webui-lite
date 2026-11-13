@@ -335,6 +335,13 @@ def _update_streaming_from_sse_event(session_id, event_name, event_data):
             state["tool_cards"] = tool_cards
             stream_items.append({"type": "tool", "event": "started", "tool_call_id": parsed.get("tool_call_id", ""), "tool_name": parsed.get("tool_name", "")})
         if event_name == "tool.progress":
+            tool_id = parsed.get("tool_call_id")
+            for tc in reversed(state.get("tool_cards", [])):
+                if not tc.get("completed") and ((tool_id and tc.get("tool_call_id") == tool_id) or
+                        (not tool_id and tc.get("tool_name") == parsed.get("tool_name"))):
+                    tc["preview"] = parsed.get("preview", tc.get("preview", ""))
+                    tc["args"] = parsed.get("args", tc.get("args"))
+                    break
             stream_items.append({"type": "tool", "event": "progress", "tool_call_id": parsed.get("tool_call_id", ""), "tool_name": parsed.get("tool_name", "")})
         if event_name == "tool.completed":
             tool_cards = state.get("tool_cards", [])

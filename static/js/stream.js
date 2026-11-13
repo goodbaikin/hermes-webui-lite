@@ -219,6 +219,11 @@ class StreamClient {
         document.dispatchEvent(new CustomEvent('session-control-stream-update', { detail: data || {} }));
         break;
 
+      case 'run.replay_gap':
+        this._replayGap = data.error;
+        if (cb.onChunk) cb.onChunk('\n\n[' + data.error + ']\n\n');
+        break;
+
       case 'run.completed':
         if (data?.work_receipt) {
           document.dispatchEvent(new CustomEvent('work-receipt-updated', {
@@ -311,6 +316,10 @@ class StreamClient {
   }
 
   _fireDone() {
+    if (this._replayGap) {
+      this._fireError(new Error(this._replayGap));
+      return;
+    }
     if (!state.streamingSessions.has(this.sessionId)) return;
     this._cleanup();
     if (this.callbacks && this.callbacks.onDone) {
@@ -324,6 +333,7 @@ class StreamClient {
     if (this.callbacks && this.callbacks.onError) {
       this.callbacks.onError(err);
     }
+    if (this._replayGap) document.dispatchEvent(new CustomEvent('server-sync-request', { detail: { sessionId: this.sessionId } }));
   }
 
   _cleanup() {

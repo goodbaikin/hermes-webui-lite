@@ -21,6 +21,7 @@ import json
 import logging
 import os
 import time
+import uuid
 from collections import deque
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set
@@ -72,6 +73,9 @@ class SessionStream:
         self._sse_session: Optional[aiohttp.ClientSession] = None
         self._sse_response: Optional[aiohttp.ClientResponse] = None
         self._sse_active = False
+        self._run_id = None
+        self._request_id = None
+        self._upstream_cursor = 0
         self._stream_started_at: Optional[float] = None
         self._stream_ended_at: Optional[float] = None
         self._last_response_duration_ms: int = 0
@@ -231,8 +235,16 @@ class SessionStream:
         self._sse_session = client_session
         self._sse_task = asyncio.create_task(self._sse_loop(message, attachments, system_message))
 
-    async def stop_sse(self) -> None:
-        """Stop upstream SSE connection."""
+    async def stop_sse(self, stop_run: bool = False) -> None:
+        """Detach the bridge; only explicit user actions stop the API run."""
+        if stop_run:
+            async with self._sse_session.post(
+                f"{self._api_url}/api/sessions/{self.session_id}/run/stop",
+                headers={"Authorization": f"Bearer {self._api_key}"},
+                params={"run_id": self._run_id} if self._run_id else {"request_id": self._request_id} if self._request_id else {},
+                timeout=aiohttp.ClientTimeout(total=10),
+            ) as resp:
+                resp.raise_for_status()
         if not self._sse_active and (self._sse_task is None or self._sse_task.done()):
             return
         import traceback
@@ -262,7 +274,7 @@ class SessionStream:
             self._last_response_duration_ms = 0
         # Notify server-side state management that stream ended
         callbacks = getattr(self, '_event_callbacks', None) or {}
-        if 'on_stream_end' in callbacks:
+        if stop_run and 'on_stream_end' in callbacks:
             try:
                 callbacks['on_stream_end'](self.session_id)
             except Exception:
@@ -293,100 +305,71 @@ class SessionStream:
         if system_message:
             payload["system_message"] = system_message
 
-        if not payload:
-            logger.error("[SessionStream:%s] Cannot start SSE: no message provided", self.session_id)
-            self._sse_active = False
-            await self.broadcast_event("run.error", {
-                "session_id": self.session_id,
-                "error": "No message provided",
-            })
-            return
-
+        # A reconnect subscribes only: never replay input after an uncertain POST.
+        initial = bool(payload)
+        if initial:
+            self._run_id, self._upstream_cursor = None, 0
+            self._request_id = uuid.uuid4().hex
+            payload.update(background=True, request_id=self._request_id)
+        else:
+            for ev in reversed(self.get_events_since(0)):
+                if ev.data.get("run_id") and ev.data.get("upstream_event_id"):
+                    self._run_id = ev.data["run_id"]
+                    self._upstream_cursor = ev.data["upstream_event_id"]
+                    break
+        run_url = f"{self._api_url}/api/sessions/{self.session_id}/run"
         try:
-            async with self._sse_session.post(url, headers=headers, json=payload, timeout=_SSE_TIMEOUT) as resp:
-                self._sse_response = resp
-                if resp.status != 200:
-                    logger.error("[SessionStream:%s] SSE connection failed: %d", self.session_id, resp.status)
-                    self._sse_active = False
-                    await self.broadcast_event("run.error", {
-                        "session_id": self.session_id,
-                        "error": f"SSE connection failed: {resp.status}",
-                    })
-                    return
-
-                await self.broadcast_event("run.started", {"session_id": self.session_id})
-
-                sse_buffer = b""
-                # Use line-based reading to avoid splitting multi-byte chars
-                async for line in resp.content:
-                    if not self._sse_active:
-                        break
-
-                    # line includes the newline(s)
-                    sse_buffer += line
-
-                    # Process all complete events in buffer
-                    while True:
-                        # Find the first complete event terminator
-                        event_end = sse_buffer.find(b"\n\n")
-                        if event_end == -1:
-                            event_end = sse_buffer.find(b"\r\n\r\n")
-                        if event_end == -1:
-                            break
-
-                        # Extract event bytes (without terminator)
-                        event_bytes = sse_buffer[:event_end]
-                        # Move buffer past this event (including terminator)
-                        sse_buffer = sse_buffer[event_end + 2:]
-                        # Skip any extra newlines at start of remaining buffer
-                        while sse_buffer.startswith(b"\n") or sse_buffer.startswith(b"\r\n"):
-                            if sse_buffer.startswith(b"\r\n"):
-                                sse_buffer = sse_buffer[2:]
-                            else:
-                                sse_buffer = sse_buffer[1:]
-
-                        # Skip empty events (keepalive)
-                        if not event_bytes.strip():
+            while self._sse_active:
+                try:
+                    if initial:
+                        initial = False  # A lost POST response must not cause a second POST.
+                        request = self._sse_session.post(url, headers=headers, json=payload, timeout=_SSE_TIMEOUT)
+                    else:
+                        selector = ({"run_id": self._run_id} if self._run_id else
+                                    {"request_id": self._request_id} if self._request_id else {})
+                        async with self._sse_session.get(run_url, headers=headers, params=selector,
+                                                        timeout=aiohttp.ClientTimeout(total=10)) as status:
+                            status.raise_for_status()
+                            run = await status.json()
+                        if self._run_id and run["run_id"] != self._run_id:
+                            raise ValueError("Detached run changed; reload session history")
+                        self._run_id = run["run_id"]
+                        if run["status"] in ("completed", "failed", "cancelled", "stopped") and self._upstream_cursor >= run["last_event_id"]:
+                            break  # The terminal frame is already in the local replay buffer.
+                        request = self._sse_session.get(run_url + "/events", headers=headers,
+                            params={"run_id": self._run_id, "after": self._upstream_cursor}, timeout=_SSE_TIMEOUT)
+                    async with request as resp:
+                        self._sse_response = resp
+                        if resp.status == 409:
+                            gap = await resp.json()
+                            gap = gap.get("detail", gap)
+                            if not isinstance(gap, dict) or gap.get("error") != "replay_expired":
+                                raise ValueError("Run replay conflict; reload session history")
+                            self._upstream_cursor = int(gap["earliest_event_id"]) - 1
+                            await self.broadcast_event("run.replay_gap", {"error": "Stream replay expired; transcript may be incomplete. History will refresh after this run."})
                             continue
-
-                        # Decode complete event as UTF-8
-                        try:
-                            event_text = event_bytes.decode("utf-8")
-                        except UnicodeDecodeError:
-                            event_text = event_bytes.decode("utf-8", errors="replace")
-
-                        await self._parse_and_broadcast(event_text)
-
-                # Flush remaining buffer
-                if sse_buffer.strip() and self._sse_active:
-                    try:
-                        event_text = sse_buffer.decode("utf-8")
-                    except UnicodeDecodeError:
-                        event_text = sse_buffer.decode("utf-8", errors="replace")
-                    await self._parse_and_broadcast(event_text)
+                        resp.raise_for_status()
+                        # Dispatch complete frames only; a partial tail is replayed by ID.
+                        lines = []
+                        async for raw in resp.content:
+                            if not self._sse_active:
+                                break
+                            line = raw.decode("utf-8", errors="replace").rstrip("\r\n")
+                            if line:
+                                lines.append(line)
+                            elif lines:
+                                await self._parse_and_broadcast("\n".join(lines))
+                                lines = []
+                                if not self._sse_active:
+                                    break
+                except (aiohttp.ClientConnectionError, aiohttp.ClientPayloadError, asyncio.TimeoutError) as exc:
+                    logger.warning("[SessionStream:%s] Detached upstream lost: %s", self.session_id, exc)
+                if self._sse_active:
+                    await asyncio.sleep(0.5)
         except asyncio.CancelledError:
-            logger.debug("[SessionStream:%s] SSE loop cancelled", self.session_id)
             raise
-        except aiohttp.ClientPayloadError as exc:
-            # Payload too large or malformed — don't broadcast as run.error, just log
-            logger.warning("[SessionStream:%s] SSE payload error (response too large): %s", self.session_id, exc)
-        except aiohttp.ClientError as exc:
-            logger.error("[SessionStream:%s] SSE client error: %s", self.session_id, exc)
-            await self.broadcast_event("run.error", {
-                "session_id": self.session_id,
-                "error": f"Connection error: {exc}",
-            })
         except Exception as exc:
-            # Don't treat CancelledError as a run.error — it's usually intentional
-            # (client disconnect, reconnect, or stop_sse). aiohttp may wrap it.
-            if isinstance(exc, asyncio.CancelledError):
-                logger.debug("[SessionStream:%s] SSE loop cancelled (wrapped)", self.session_id)
-                raise
-            logger.error("[SessionStream:%s] SSE loop error: %s", self.session_id, exc, exc_info=True)
-            await self.broadcast_event("run.error", {
-                "session_id": self.session_id,
-                "error": str(exc),
-            })
+            await self.broadcast_event("run.error", {"session_id": self.session_id, "error": str(exc)})
         finally:
             self._sse_active = False
             self._sse_response = None
@@ -398,7 +381,7 @@ class SessionStream:
                 self._last_response_duration_ms = 0
             # Notify server-side state management that stream ended
             callbacks = getattr(self, '_event_callbacks', None) or {}
-            if 'on_stream_end' in callbacks:
+            if 'on_stream_end' in callbacks and not asyncio.current_task().cancelling():
                 try:
                     callbacks['on_stream_end'](self.session_id)
                 except Exception:
@@ -408,10 +391,13 @@ class SessionStream:
         """Parse SSE event text and broadcast to browsers."""
         event_text = event_text.replace("\r\n", "\n")
         event_name = None
+        upstream_id = None
         data_lines = []
         for line in event_text.split("\n"):
             if line.startswith("event:"):
                 event_name = line[6:].strip()
+            elif line.startswith("id:"):
+                upstream_id = int(line[3:].strip())
             elif line.startswith("data:"):
                 # SSE spec: preserve everything after "data:" (first space is part of value)
                 data_lines.append(line[5:])
@@ -426,6 +412,19 @@ class SessionStream:
             data = json.loads(event_data) if event_data else {}
         except json.JSONDecodeError:
             data = {"raw": event_data}
+
+        if upstream_id is not None and self._run_id and data.get("run_id") != self._run_id:
+            raise ValueError("Unexpected run in replay; reload session history")
+        if event_name == "error" and data.get("error") == "replay_expired":
+            self._upstream_cursor = int(data["earliest_event_id"]) - 1
+            await self.broadcast_event("run.replay_gap", {"error": "Stream replay expired; transcript may be incomplete. History will refresh after this run."})
+            return
+        if upstream_id is not None:
+            self._run_id = data["run_id"]
+            if upstream_id <= self._upstream_cursor:
+                return
+            self._upstream_cursor = upstream_id
+            data["upstream_event_id"] = upstream_id  # Separate from browser offsets.
 
         # Add elapsed time for streaming duration tracking
         if self._stream_started_at:
@@ -587,6 +586,11 @@ class StreamManager:
         await stream.add_browser(ws, since=since)
 
         client_session = await self._get_client_session()
+        stream._sse_session = client_session
+        if since is not None:
+            async with stream._lifecycle_lock:
+                if not stream.is_sse_active:
+                    await stream.start_sse(client_session)
 
         # Background task: periodically push session info, health, models
         _push_task = None
@@ -691,7 +695,7 @@ class StreamManager:
                     async with stream._lifecycle_lock:
                         interrupted = stream.is_current_browser(ws)
                         if interrupted:
-                            await stream.stop_sse()
+                            await stream.stop_sse(stop_run=True)
                             # Clear buffer on interrupt to prevent stale replay on next message
                             stream._clear_buffer()
                     await ws.send_str(json.dumps({
