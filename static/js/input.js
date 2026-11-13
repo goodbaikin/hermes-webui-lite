@@ -6,6 +6,7 @@ import { updateContext as updateStatusContext } from 'statusbar';
 import { getCurrentProfile } from 'profile-picker';
 import { getCurrentSessionModelSelection } from 'session-model-picker';
 import { renderMessage } from 'messages';
+import { showConnectionError } from 'utils';
 
 export function handleKeydown(e) {
   if (e.key === 'Enter' && !e.shiftKey) {
@@ -172,13 +173,11 @@ export function setLandingLoading(active) {
 export function onLandingSend() {
   const landingInput = document.getElementById('landing-input');
   if (!landingInput) return;
+  if (_sendLocks.get('_new') || _sendLocks.get(state.activeSessionId) || state.streamingSessions.has(state.activeSessionId)) return;
   const text = landingInput.value.trim();
   if (!text && state.attachments.length === 0) return;
   $('chat-input').value = text;
-  landingInput.value = '';
-  landingInput.style.height = 'auto';
-  landingInput.style.height = '24px';
-  sendMessage();
+  return sendMessage(); // Keep the landing draft until session/goal setup succeeds.
 }
 
 // ============================================================================
@@ -322,7 +321,7 @@ const _sendLocks = new Map(); // sessionId -> boolean
 export async function sendMessage(continuation = null) {
   const sessionId = state.activeSessionId || '_new';
   if (continuation && continuation.sessionId !== state.activeSessionId) return;
-  if (_sendLocks.get(sessionId)) return;
+  if (_sendLocks.get('_new') || _sendLocks.get(sessionId)) return;
   _sendLocks.set(sessionId, true);
   try {
     await _sendMessageImpl(continuation);
@@ -333,9 +332,18 @@ export async function sendMessage(continuation = null) {
 
 async function _sendMessageImpl(continuation = null) {
   const input = $('chat-input');
+  const draft = input.value;
   let text = continuation ? continuation.prompt.trim() : input.value.trim();
   const currentAttachments = continuation ? [] : state.attachments.slice();
   if (!text && currentAttachments.length === 0) return;
+
+  // Also recognize retries after session creation succeeded but goal setup failed.
+  const goalCommand = !continuation && /^\/goal(?:\s|$)/i.test(text);
+  const objective = goalCommand ? text.slice(5).trim() : '';
+  if (goalCommand && !objective) {
+    showConnectionError('Add an objective after /goal, for example: /goal Review this project.');
+    return;
+  }
 
   // Prevent sending if this session is already streaming (double-click protection)
   if (state.streamingSessions.has(state.activeSessionId)) {
@@ -344,6 +352,7 @@ async function _sendMessageImpl(continuation = null) {
   }
 
   const isFromLanding = !state.activeSessionId;
+  let targetSessionId = state.activeSessionId;
   if (isFromLanding) {
     setLandingLoading(true);
     hideLandingView();
@@ -369,7 +378,10 @@ async function _sendMessageImpl(continuation = null) {
         payload.reasoning_config = modelSelection.reasoning_config;
       }
       const data = await api('POST', '/sessions', payload);
+      if (state.activeSessionId !== targetSessionId) return;
       if (data && data.session) {
+        targetSessionId = data.session.id;
+        if (!continuation && typeof storage !== 'undefined') storage.saveDraft(data.session.id, draft);
         state.dispatch({ type: 'SET_ACTIVE_SESSION', payload: data.session.id });
         if (!document.body.classList.contains('split-pane-mode')) {
           localStorage.setItem('activeSessionId', data.session.id);
@@ -381,12 +393,33 @@ async function _sendMessageImpl(continuation = null) {
         document.dispatchEvent(new CustomEvent('session-created', { detail: { session: data.session } }));
       } else {
         setLandingLoading(false);
+        showConnectionError('Could not create a session. Your draft has been kept.');
         return;
       }
     } catch (e) {
       setLandingLoading(false);
-      showConnectionError('\u30BB\u30C3\u30B7\u30E7\u30F3\u4F5C\u6210\u306B\u5931\u6557\u3057\u307E\u3057\u305F');
+      showConnectionError('Could not create a session. Your draft has been kept.');
       return;
+    }
+  }
+
+  if (state.activeSessionId !== targetSessionId) return;
+  if (goalCommand) {
+    const goalSessionId = targetSessionId;
+    try {
+      const control = await api('PUT', '/sessions/' + encodeURIComponent(goalSessionId) + '/goal', { title: objective });
+      if (state.activeSessionId !== goalSessionId) return;
+      document.dispatchEvent(new CustomEvent('session-control-updated', { detail: control }));
+      text = control?.continuation_prompt?.trim();
+      if (!text) throw new Error('Goal saved, but no continuation is available. Open Goal controls to continue.');
+    } catch (error) {
+      if (state.activeSessionId === goalSessionId) {
+        input.value = draft;
+        showConnectionError('Could not start goal: ' + (error.message || String(error)));
+      }
+      return;
+    } finally {
+      if (isFromLanding) setLandingLoading(false);
     }
   }
 
@@ -414,6 +447,11 @@ async function _sendMessageImpl(continuation = null) {
 
   if (!continuation) {
     input.value = '';
+    const landingInput = document.getElementById('landing-input');
+    if (landingInput) {
+      landingInput.value = '';
+      landingInput.style.height = '24px';
+    }
     resetInputHeight();
     state.dispatch({ type: 'SET_ATTACHMENTS', payload: [] });
     renderAttachments();
