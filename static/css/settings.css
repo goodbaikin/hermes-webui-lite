@@ -446,3 +446,20 @@
   border-radius: 3px;
   color: var(--accent);
 }
+
+/* Compact read-only node inventory; native dialog owns focus and Escape. */
+#nodes-trigger { margin-top: 10px; width: 100%; min-height: 44px; }
+#nodes-modal {
+  width: min(480px, 90vw); max-width: 90vw; max-height: 80vh; max-height: 80dvh;
+  box-sizing: border-box; margin: auto; padding: 0; overflow-y: auto;
+  background: var(--sidebar); color: var(--text); font: inherit;
+  border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 16px 48px rgba(0,0,0,.5);
+}
+#nodes-modal::backdrop { background: rgba(0,0,0,.5); backdrop-filter: blur(4px); }
+#nodes-modal h2 { margin: 0; font-size: 15px; }
+#nodes-modal button { min-height: 44px; min-width: 44px; }
+#nodes-note { margin: 12px 0; font-size: 13px; color: var(--muted); }
+#nodes-note[role="alert"] { color: var(--text); }
+#nodes-list { padding: 0; margin: 0; list-style: none; }
+#nodes-list li { flex-wrap: wrap; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+#nodes-list li > * { min-width: 0; max-width: 100%; }

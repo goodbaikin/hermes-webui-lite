@@ -53,6 +53,7 @@ if (new URLSearchParams(window.location.search).get('pane') === '1') {
       </button>
     </div>
     <div id="profile-filter-dropdown" style="display:none;"></div>
+    <button id="nodes-trigger" class="settings-btn-small" type="button" aria-haspopup="dialog" aria-controls="nodes-modal">Available nodes</button>
   </div>
   <div id="session-list"></div>
 </div>
@@ -196,6 +197,15 @@ if (new URLSearchParams(window.location.search).get('pane') === '1') {
   <div id="terminal-container"></div>
 </div>
 
+<dialog id="nodes-modal" aria-labelledby="nodes-title">
+  <section class="settings-section">
+    <header class="settings-row"><h2 id="nodes-title">Available nodes</h2><button id="nodes-close" class="settings-btn-small" type="button" aria-label="Close available nodes">×</button></header>
+    <button id="nodes-refresh" class="settings-btn-small" type="button">Refresh</button>
+    <p id="nodes-note" role="status" aria-live="polite"></p>
+    <ul id="nodes-list" aria-label="Available nodes"></ul>
+  </section>
+</dialog>
+
 <!-- Settings Modal -->
 <div id="subagents-modal" role="dialog" aria-modal="true" aria-labelledby="subagents-title" hidden>
   <div id="subagents-backdrop"></div>
@@ -262,6 +272,7 @@ if (new URLSearchParams(window.location.search).get('pane') === '1') {
     "sync": "/static/js/sync.js?v={{VERSION}}",
     "statusbar": "/static/js/statusbar.js?v={{VERSION}}",
     "subagents": "/static/js/subagents.js?v={{VERSION}}",
+    "nodes": "/static/js/nodes.js?v={{VERSION}}",
     "profile-picker": "/static/js/profile-picker.js?v={{VERSION}}",
     "model-picker": "/static/js/model-picker.js?v={{VERSION}}",
     "settings": "/static/js/settings.js?v={{VERSION}}",

@@ -20,6 +20,7 @@ import { resumeInit, resumeFromBFCache, restartStream } from 'resume';
 import { notify } from 'notify';
 import { initPet } from 'pet';
 import { initSubagents } from 'subagents';
+import { initNodes } from 'nodes';
 import { initConversationUI } from 'conversation-ui';
 
 // ============================================================================
@@ -386,6 +387,7 @@ document.addEventListener('session-title-updated', (e) => {
 document.addEventListener('DOMContentLoaded', async function() {
   try {
     initSubagents();
+    initNodes();
     initConversationUI();
     // Initialize connection manager
     if (typeof connection !== 'undefined' && connection.init) {

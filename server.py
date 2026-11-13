@@ -1709,6 +1709,7 @@ def create_app():
     application.router.add_get("/api/sessions/{session_id}/stream-state", handle_stream_state)
     application.router.add_post("/api/sessions/{session_id}/stream-state", handle_update_stream_state)
     application.router.add_get("/api/streaming-sessions", handle_streaming_sessions)
+    application.router.add_get("/v1/nodes", proxy)
     application.router.add_get("/api/{path:.*}", proxy)
     application.router.add_post("/api/{path:.*}", proxy)
     application.router.add_put("/api/{path:.*}", proxy)
