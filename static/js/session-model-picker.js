@@ -3,7 +3,7 @@
 // ============================================================================
 import { api } from 'api';
 import { state } from 'store';
-import { escapeHtml } from 'utils';
+import { escapeHtml, showConnectionError } from 'utils';
 import { fetchAvailableModels, fetchCurrentModel, providerLabel, shortModelLabel } from 'model-picker';
 
 const REASONING_LEVELS = [
@@ -11,7 +11,8 @@ const REASONING_LEVELS = [
   { value: 'low', label: 'Low', description: 'Fast, light reasoning' },
   { value: 'medium', label: 'Medium', description: 'Balanced for everyday tasks' },
   { value: 'high', label: 'High', description: 'Deeper reasoning for complex tasks' },
-  { value: 'xhigh', label: 'Max', description: 'Extra-high reasoning depth' },
+  { value: 'xhigh', label: 'XHigh', description: 'Extra-high reasoning depth' },
+  { value: 'max', label: 'Max', description: 'Maximum reasoning depth' },
 ];
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
@@ -23,9 +24,13 @@ let _globalModel = '';
 let _landingModel = '';
 let _landingProvider = '';
 let _landingReasoning = '';
+let _landingTier = null;
 let _sessionModel = '';
 let _sessionProvider = '';
 let _sessionReasoning = '';
+let _sessionTier = null;
+let _runtimeVersion = 0;
+let _runtimePending = false;
 let _sessionUsesGlobal = true;
 let _modelCacheByProvider = {};
 let _initialized = false;
@@ -37,6 +42,14 @@ function inferProvider(modelId) {
 
 function isStreaming() {
   return !!state.activeSessionId && state.streamingSessions.has(state.activeSessionId);
+}
+
+function runtimeLocked() { return isStreaming() || _runtimePending; }
+
+function selectedMetadata(scope) {
+  const model = (scope === 'landing' ? _landingModel : _sessionModel) || _globalModel;
+  const provider = (scope === 'landing' ? _landingProvider : _sessionProvider) || _globalProvider;
+  return _modelCacheByProvider[provider || '__default__']?.models.find(item => item.id === model);
 }
 
 function reasoningConfig(value) {
@@ -68,9 +81,9 @@ function renderTriggers() {
   renderReasoningTrigger('landing-session-reasoning-picker-trigger', _landingReasoning);
   renderReasoningTrigger('session-reasoning-picker-trigger', _sessionReasoning);
   const reasoningBtn = document.getElementById('session-reasoning-picker-trigger');
-  if (reasoningBtn) reasoningBtn.disabled = isStreaming();
+  if (reasoningBtn) reasoningBtn.disabled = runtimeLocked();
   const modelBtn = document.getElementById('session-model-picker-trigger');
-  if (modelBtn) modelBtn.disabled = isStreaming();
+  if (modelBtn) modelBtn.disabled = runtimeLocked();
 }
 
 async function loadProviderModels(provider) {
@@ -83,10 +96,11 @@ async function loadProviderModels(provider) {
     return;
   }
   const data = await fetchAvailableModels(pid || undefined);
+  _modelCacheByProvider[cacheKey] = { models: data?.models || [], provider: data?.provider || pid, ts: Date.now() };
+  if (_currentProvider !== pid) return;
   _models = data?.models || [];
   _currentProvider = data?.provider || pid;
   if (data?.providers) _providers = data.providers;
-  _modelCacheByProvider[cacheKey] = { models: _models, provider: _currentProvider, ts: Date.now() };
 }
 
 async function loadModels() {
@@ -108,31 +122,47 @@ async function loadModels() {
 
 async function loadActiveSessionRuntime() {
   const sessionId = state.activeSessionId;
+  const version = ++_runtimeVersion;
+  _runtimePending = !!sessionId;
+  renderTriggers();
   if (!sessionId) return;
   try {
     const data = await api('GET', '/sessions/' + encodeURIComponent(sessionId));
-    if (state.activeSessionId !== sessionId) return;
+    if (state.activeSessionId !== sessionId || version !== _runtimeVersion) return;
     const session = data?.session || data || {};
     const config = session.model_config || {};
     _sessionUsesGlobal = !config.model;
     _sessionModel = config.model || session.model || _globalModel;
     _sessionProvider = config.provider || _globalProvider;
+    _sessionTier = config.service_tier ?? null;
     _sessionReasoning = config.reasoning_config?.enabled === false
       ? 'none'
       : (config.reasoning_config?.effort || '');
+    _currentProvider = _sessionProvider;
+    try { await loadProviderModels(_sessionProvider); }
+    catch (error) { if (version === _runtimeVersion) showConnectionError('Could not load models: ' + error.message); }
   } catch (e) {
-    if (state.activeSessionId !== sessionId) return;
+    if (state.activeSessionId !== sessionId || version !== _runtimeVersion) return;
     _sessionModel = state.currentModel || _globalModel;
     _sessionProvider = _globalProvider;
     _sessionReasoning = '';
+    _sessionTier = null;
+  } finally {
+    if (version === _runtimeVersion) { _runtimePending = false; renderTriggers(); }
   }
-  renderTriggers();
 }
 
 function modelOptionsHtml(scope) {
   const selectedModel = scope === 'landing' ? _landingModel : (_sessionUsesGlobal ? '' : _sessionModel);
   const globalDesc = _globalModel ? `Global: ${escapeHtml(shortModelLabel(_globalModel))}` : 'Use global config';
-  let html = `
+  const tier = scope === 'landing' ? _landingTier : _sessionTier;
+  const fast = selectedMetadata(scope)?.supports_fast_mode === true;
+  let html = '<div class="session-model-group">Speed · next turn</div><div class="session-model-providers">';
+  for (const [value, label] of [['default', 'Default'], ['', 'Normal'], ['priority', 'Fast']]) {
+    html += `<button class="session-model-provider session-tier-option${(tier ?? 'default') === value ? ' selected' : ''}" data-tier="${value}"${value === 'priority' && !fast ? ' disabled' : ''}>${label}</button>`;
+  }
+  html += `</div><div class="session-model-loading">${fast ? 'Fast: higher usage/cost.' : 'Fast unavailable for this model.'}</div>`;
+  html += `
     <div class="session-model-option${!selectedModel ? ' selected' : ''}" data-model="" data-provider="">
       <span class="session-model-name">Global default</span>
       <span class="session-model-id">${globalDesc}</span>
@@ -166,27 +196,46 @@ function modelOptionsHtml(scope) {
 function renderModelDropdown(dropdown, scope) {
   dropdown.dataset.scope = scope;
   dropdown.innerHTML = modelOptionsHtml(scope);
-  dropdown.querySelectorAll('.session-model-provider').forEach(button => {
+  dropdown.querySelectorAll('.session-tier-option').forEach(button => {
     button.addEventListener('click', async event => {
       event.stopPropagation();
+      if (button.disabled || (scope === 'session' && runtimeLocked())) return;
+      const tier = button.dataset.tier === 'default' ? null : button.dataset.tier;
+      if (scope === 'landing') _landingTier = tier;
+      else if (!await applySessionRuntime({ service_tier: tier })) return;
+      closeSessionModelPicker();
+    });
+  });
+  dropdown.querySelectorAll('.session-model-provider[data-provider]').forEach(button => {
+    button.addEventListener('click', async event => {
+      event.stopPropagation();
+      if (scope === 'session' && runtimeLocked()) return;
       const provider = button.dataset.provider || '';
       if (!provider || provider === _currentProvider) return;
       _currentProvider = provider;
       dropdown.innerHTML = '<div class="session-model-loading">Loading models...</div>';
-      await loadProviderModels(provider);
-      renderModelDropdown(dropdown, scope);
+      const version = _runtimeVersion;
+      try { await loadProviderModels(provider); }
+      catch (error) { if (version === _runtimeVersion && dropdown.classList.contains('open')) showConnectionError('Could not load models: ' + error.message); }
+      if (version === _runtimeVersion && dropdown.classList.contains('open')) renderModelDropdown(dropdown, scope);
     });
   });
   dropdown.querySelectorAll('.session-model-option').forEach(option => {
     option.addEventListener('click', async event => {
       event.stopPropagation();
+      if (scope === 'session' && runtimeLocked()) return;
       const model = option.dataset.model || '';
       const provider = option.dataset.provider || '';
+      const catalog = model ? _models : _modelCacheByProvider[_globalProvider || '__default__']?.models;
+      const unsupported = catalog?.find(item => item.id === (model || _globalModel))?.supports_fast_mode !== true;
       if (scope === 'landing') {
         _landingModel = model;
         _landingProvider = provider;
+        if (_landingTier === 'priority' && unsupported) _landingTier = null;
       } else {
-        await applySessionModel(model, provider);
+        const body = model ? { model, provider } : { model_config: null };
+        if (model && unsupported && _sessionTier === 'priority') body.service_tier = null;
+        if (!await applySessionRuntime(body)) return;
       }
       closeSessionModelPicker();
       renderTriggers();
@@ -198,20 +247,24 @@ function renderReasoningDropdown(dropdown, scope) {
   const current = scope === 'landing' ? _landingReasoning : _sessionReasoning;
   let html = `<button class="session-reasoning-option${!current ? ' selected' : ''}" data-effort="">
     <span>Default</span><small>Use profile setting</small></button>`;
-  for (const level of REASONING_LEVELS) {
-    html += `<button class="session-reasoning-option${level.value === current ? ' selected' : ''}" data-effort="${level.value}">
-      <span>${level.label}</span><small>${level.description}</small></button>`;
+  const efforts = selectedMetadata(scope)?.reasoning_efforts;
+  const levels = Array.isArray(efforts) ? efforts.map(value => REASONING_LEVELS.find(level => level.value === value)
+    || { value, label: value, description: 'Reasoning effort' }) : REASONING_LEVELS;
+  for (const level of levels) {
+    html += `<button class="session-reasoning-option${level.value === current ? ' selected' : ''}" data-effort="${escapeHtml(level.value)}">
+      <span>${escapeHtml(level.label)}</span><small>${escapeHtml(level.description)}</small></button>`;
   }
   dropdown.innerHTML = html;
   dropdown.querySelectorAll('.session-reasoning-option').forEach(option => {
     option.addEventListener('click', async event => {
       event.stopPropagation();
+      if (scope === 'session' && runtimeLocked()) return;
       const effort = option.dataset.effort || '';
       if (scope === 'landing') {
         _landingReasoning = effort;
         renderTriggers();
       } else {
-        await applySessionReasoning(effort);
+        if (!await applySessionRuntime({ reasoning_config: reasoningConfig(effort) })) return;
       }
       closeSessionModelPicker();
     });
@@ -224,6 +277,7 @@ function syncUpdatedSession(session) {
   _sessionUsesGlobal = !config.model;
   _sessionModel = config.model || session.model || _globalModel;
   _sessionProvider = config.provider || _globalProvider;
+  _sessionTier = config.service_tier ?? null;
   _sessionReasoning = config.reasoning_config?.enabled === false
     ? 'none'
     : (config.reasoning_config?.effort || '');
@@ -237,21 +291,24 @@ function syncUpdatedSession(session) {
   renderTriggers();
 }
 
-async function applySessionModel(model, provider) {
+async function applySessionRuntime(body) {
   const sessionId = state.activeSessionId;
-  if (!sessionId || isStreaming()) return;
-  const body = model ? { model, provider } : { model_config: null };
-  const data = await api('PATCH', '/sessions/' + encodeURIComponent(sessionId), body);
-  if (state.activeSessionId === sessionId) syncUpdatedSession(data?.session);
-}
-
-async function applySessionReasoning(effort) {
-  const sessionId = state.activeSessionId;
-  if (!sessionId || isStreaming()) return;
-  const data = await api('PATCH', '/sessions/' + encodeURIComponent(sessionId), {
-    reasoning_config: reasoningConfig(effort),
-  });
-  if (state.activeSessionId === sessionId) syncUpdatedSession(data?.session);
+  if (!sessionId || runtimeLocked()) return false;
+  const version = ++_runtimeVersion;
+  _runtimePending = true;
+  renderTriggers();
+  try {
+    const data = await api('PATCH', '/sessions/' + encodeURIComponent(sessionId), body);
+    if (state.activeSessionId !== sessionId || version !== _runtimeVersion) return false;
+    if (!data?.session) throw new Error('Missing updated session');
+    syncUpdatedSession(data.session);
+    return true;
+  } catch (error) {
+    if (state.activeSessionId === sessionId && version === _runtimeVersion) showConnectionError('Could not save session settings: ' + error.message);
+    return false;
+  } finally {
+    if (version === _runtimeVersion) { _runtimePending = false; renderTriggers(); }
+  }
 }
 
 function openDropdown(trigger, dropdown) {
@@ -310,9 +367,13 @@ export async function initSessionModelPicker() {
   document.addEventListener('status-runtime-rendered', renderTriggers);
   state.subscribe((oldState, newState, action) => {
     if (action?.type === 'SET_ACTIVE_SESSION' && oldState.activeSessionId !== newState.activeSessionId) {
+      closeSessionModelPicker();
       void loadActiveSessionRuntime();
     }
-    if (action?.type === 'STREAMING_START' || action?.type === 'STREAMING_END') renderTriggers();
+    if (action?.type === 'STREAMING_START' || action?.type === 'STREAMING_END') {
+      closeSessionModelPicker();
+      renderTriggers();
+    }
   });
 
   await loadModels();
@@ -328,16 +389,18 @@ export function resetSessionModelSelection() {
   _landingModel = '';
   _landingProvider = '';
   _landingReasoning = '';
+  _landingTier = null;
   renderTriggers();
 }
 
 export function getCurrentSessionModelSelection() {
-  if (!_landingModel && !_landingReasoning) return null;
+  if (!_landingModel && !_landingReasoning && _landingTier === null) return null;
   const selection = {};
   if (_landingModel) {
     selection.model = _landingModel;
     selection.provider = _landingProvider || inferProvider(_landingModel);
   }
   if (_landingReasoning) selection.reasoning_config = reasoningConfig(_landingReasoning);
+  if (_landingTier !== null) selection.service_tier = _landingTier;
   return selection;
 }

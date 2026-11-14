@@ -377,6 +377,7 @@ async function _sendMessageImpl(continuation = null) {
       if (modelSelection && modelSelection.reasoning_config) {
         payload.reasoning_config = modelSelection.reasoning_config;
       }
+      if (modelSelection?.service_tier != null) payload.service_tier = modelSelection.service_tier;
       const data = await api('POST', '/sessions', payload);
       if (state.activeSessionId !== targetSessionId) return;
       if (data && data.session) {
