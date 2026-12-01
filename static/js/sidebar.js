@@ -10,6 +10,19 @@ import { resetSessionModelSelection } from 'session-model-picker';
 
 const LS_KEY_PINNED = 'hermes_pinned_sessions';
 const LS_KEY_PROFILE_FILTER = 'hermes_profile_filter';
+const LS_KEY_COLLAPSED_GROUPS = 'hermes_collapsed_session_groups';
+// API 0.13.0 returns sessions by start time, so fetch a wider window and sort
+// by last activity on the client.
+const SESSION_LIST_LIMIT = 200;
+const DAY_MS = 86400000;
+const SESSION_GROUPS = [
+  ['pinned', 'Pinned'],
+  ['today', 'Today'],
+  ['yesterday', 'Yesterday'],
+  ['week', 'Previous 7 days'],
+  ['older', 'Older'],
+  ['cron', 'Scheduled'],
+];
 
 let _activeProfileFilter = null;
 
@@ -46,6 +59,45 @@ function _togglePin(sid) {
   }
   _savePinnedSessions(pinned);
   return idx === -1;
+}
+
+function _getCollapsedGroups() {
+  try {
+    const raw = localStorage.getItem(LS_KEY_COLLAPSED_GROUPS);
+    if (raw) return JSON.parse(raw);
+  } catch (e) {}
+  return ['cron'];
+}
+
+function _toggleGroup(key) {
+  const collapsed = _getCollapsedGroups();
+  const idx = collapsed.indexOf(key);
+  if (idx !== -1) collapsed.splice(idx, 1);
+  else collapsed.push(key);
+  try { localStorage.setItem(LS_KEY_COLLAPSED_GROUPS, JSON.stringify(collapsed)); } catch (e) {}
+}
+
+function _lastActiveMs(s) {
+  return (s.last_active || s.started_at || 0) * 1000;
+}
+
+function _sessionGroup(s, pinnedSet, todayStart) {
+  if (pinnedSet.has(s.id)) return 'pinned';
+  if (s.source === 'cron') return 'cron';
+  const t = _lastActiveMs(s);
+  if (t >= todayStart) return 'today';
+  if (t >= todayStart - DAY_MS) return 'yesterday';
+  if (t >= todayStart - 6 * DAY_MS) return 'week';
+  return 'older';
+}
+
+function _formatSessionTime(ms, todayStart) {
+  if (!ms) return '';
+  const d = new Date(ms);
+  if (ms >= todayStart) {
+    return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  }
+  return (d.getMonth() + 1) + '/' + d.getDate();
 }
 
 function _setProfileFilter(profile) {
@@ -248,7 +300,7 @@ export function closeSessionSplit() {
 
 export async function loadSessions() {
   try {
-    const data = await api('GET', '/sessions');
+    const data = await api('GET', '/sessions?limit=' + SESSION_LIST_LIMIT);
     state.dispatch({ type: 'SET_SESSIONS', payload: data.items || [] });
   } catch (e) {
     console.error('Failed to load sessions:', e);
@@ -299,27 +351,56 @@ export async function renderSessions(filterText) {
     if (aPinned !== -1 && bPinned !== -1) return aPinned - bPinned;
     if (aPinned !== -1) return -1;
     if (bPinned !== -1) return 1;
-    return 0;
+    return _lastActiveMs(b) - _lastActiveMs(a);
   });
 
+  const now = new Date();
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const grouped = new Map(SESSION_GROUPS.map(([key]) => [key, []]));
+  sessionsToRender.forEach(s => grouped.get(_sessionGroup(s, pinnedSet, todayStart)).push(s));
+  // Search results stay fully visible so a match is never hidden in a folded group.
+  const collapsed = filterText ? [] : _getCollapsedGroups();
+
+  const renderItem = (s) => {
+    const sid = s.id || '';
+    const isStreamingHere = streamingSessions.indexOf(sid) !== -1;
+    const activeClass = sid === state.activeSessionId ? 'active' : '';
+    const pinnedClass = _isPinned(sid) ? 'pinned' : '';
+    const title = escapeHtml(s.title || 'New chat');
+    return '<div class="session-item ' + activeClass + ' ' + pinnedClass + '" data-sid="' + sid + '">' +
+      '<div class="session-item-left">' +
+        '<span class="session-pin" data-sid="' + sid + '" title="Pin/Unpin">' + (_isPinned(sid) ? '&#9733;' : '&#9734;') + '</span>' +
+        '<span class="session-title">' + title + '</span>' +
+      '</div>' +
+      '<div class="session-item-right">' +
+        (isStreamingHere ? '<span class="session-streaming" title="Streaming...">...</span>' : '') +
+        '<span class="session-time">' + _formatSessionTime(_lastActiveMs(s), todayStart) + '</span>' +
+        '<span class="session-delete" data-sid="' + sid + '">[x]</span>' +
+      '</div>' +
+    '</div>';
+  };
+
   try {
-    el.innerHTML = sessionsToRender.map(s => {
-      const sid = s.id || '';
-      const isStreamingHere = streamingSessions.indexOf(sid) !== -1;
-      const activeClass = sid === state.activeSessionId ? 'active' : '';
-      const pinnedClass = _isPinned(sid) ? 'pinned' : '';
-      const title = escapeHtml(s.title || 'New chat');
-      return '<div class="session-item ' + activeClass + ' ' + pinnedClass + '" data-sid="' + sid + '">' +
-        '<div class="session-item-left">' +
-          '<span class="session-pin" data-sid="' + sid + '" title="Pin/Unpin">' + (_isPinned(sid) ? '&#9733;' : '&#9734;') + '</span>' +
-          '<span class="session-title">' + title + '</span>' +
-        '</div>' +
-        '<div class="session-item-right">' +
-          (isStreamingHere ? '<span class="session-streaming" title="Streaming...">...</span>' : '') +
-          '<span class="session-delete" data-sid="' + sid + '">[x]</span>' +
-        '</div>' +
+    el.innerHTML = SESSION_GROUPS.map(([key, label]) => {
+      const items = grouped.get(key);
+      if (!items.length) return '';
+      const isCollapsed = collapsed.indexOf(key) !== -1;
+      return '<div class="session-group' + (isCollapsed ? ' collapsed' : '') + '">' +
+        '<button type="button" class="session-group-header" data-group="' + key + '" aria-expanded="' + !isCollapsed + '">' +
+          '<span class="session-group-chevron">' + (isCollapsed ? '&#9656;' : '&#9662;') + '</span>' +
+          '<span>' + label + '</span>' +
+          '<span class="session-group-count">' + items.length + '</span>' +
+        '</button>' +
+        (isCollapsed ? '' : items.map(renderItem).join('')) +
       '</div>';
     }).join('');
+
+    el.querySelectorAll('.session-group-header').forEach(btn => {
+      btn.addEventListener('click', function() {
+        _toggleGroup(this.dataset.group);
+        renderSessions($('sidebar-search').value);
+      });
+    });
 
     el.querySelectorAll('.session-item').forEach(item => {
       item.addEventListener('click', function(e) {

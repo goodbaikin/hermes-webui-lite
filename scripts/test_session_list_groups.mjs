@@ -1,0 +1,60 @@
+// Run: TEST_DOM_MODULE=/path/to/linkedom node --experimental-vm-modules scripts/test_session_list_groups.mjs
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import vm from 'node:vm';
+const { parseHTML } = createRequire(import.meta.url)(process.env.TEST_DOM_MODULE || 'linkedom');
+
+const { window, document } = parseHTML('<html><body><input id="sidebar-search" value=""><div id="session-list"></div></body></html>');
+const store = new Map([['hermes_pinned_sessions', JSON.stringify(['pinned-old'])]]);
+const now = new Date();
+const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() / 1000;
+const sessions = [
+  // API order is by start time; the list must reorder by last activity.
+  { id: 'older', title: 'Older', source: 'webui', started_at: today - 1000, last_active: today - 30 * 86400 },
+  { id: 'yesterday', title: 'Yesterday', source: 'webui', started_at: today - 2000, last_active: today - 3600 },
+  { id: 'cron', title: 'Cron', source: 'cron', started_at: today - 3000, last_active: today + 60 },
+  { id: 'today-late', title: 'Today late', source: 'webui', started_at: today - 90 * 86400, last_active: today + 7200 },
+  { id: 'today-early', title: 'Today early', source: 'webui', started_at: today - 4000, last_active: today + 60 },
+  { id: 'pinned-old', title: 'Pinned', source: 'webui', started_at: today - 5000, last_active: today - 90 * 86400 },
+];
+const calls = [];
+const context = vm.createContext({ window, document, console,
+  localStorage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) } });
+const modules = new Map();
+const synthetic = (name, values) => modules.set(name, new vm.SyntheticModule(Object.keys(values), function() {
+  for (const [key, value] of Object.entries(values)) this.setExport(key, value);
+}, { context }));
+const state = { sessions: [], streamingSessions: new Set(['x']), activeSessionId: null,
+  dispatch(action) { if (action.type === 'SET_SESSIONS') this.sessions = action.payload; } };
+synthetic('utils', { $: id => document.getElementById(id), escapeHtml: s => String(s) });
+synthetic('store', { state });
+synthetic('api', { api: async (method, path) => { calls.push(path); return { items: sessions }; } });
+synthetic('stream', { streamClient: {} });
+synthetic('input', { setLandingLoading() {} });
+synthetic('session-model-picker', { resetSessionModelSelection() {} });
+const sidebar = new vm.SourceTextModule(await readFile(new URL('../static/js/sidebar.js', import.meta.url), 'utf8'), { context });
+await sidebar.link(name => modules.get(name));
+await sidebar.evaluate();
+const { loadSessions, renderSessions } = sidebar.namespace;
+
+await loadSessions();
+assert.equal(calls[0], '/sessions?limit=200');
+await renderSessions('');
+const list = document.getElementById('session-list');
+const headers = () => [...list.querySelectorAll('.session-group-header')].map(h => h.textContent);
+const rows = () => [...list.querySelectorAll('.session-item')].map(r => r.dataset.sid);
+assert.deepEqual(headers(), ['▾Pinned1', '▾Today2', '▾Yesterday1', '▾Older1', '▸Scheduled1']);
+assert.deepEqual(rows(), ['pinned-old', 'today-late', 'today-early', 'yesterday', 'older']);
+
+// Expanding the folded cron group persists and shows its rows.
+list.querySelector('[data-group="cron"]').dispatchEvent(new window.Event('click'));
+await new Promise(resolve => setImmediate(resolve));
+assert.deepEqual(JSON.parse(store.get('hermes_collapsed_session_groups')), []);
+assert.equal(rows().at(-1), 'cron');
+
+// Search ignores folded state so matches are never hidden.
+store.set('hermes_collapsed_session_groups', JSON.stringify(['today']));
+await renderSessions('today');
+assert.deepEqual(rows(), ['today-late', 'today-early']);
+console.log('session list groups: ok');
