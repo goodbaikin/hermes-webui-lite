@@ -405,7 +405,6 @@ export async function renderSessions(filterText) {
 
   const now = new Date();
   const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  if (!filterText) _renderLandingRecents(sessionsToRender, todayStart);
   const grouped = new Map(SESSION_GROUPS.map(([key]) => [key, []]));
   sessionsToRender.forEach(s => grouped.get(_sessionGroup(s, pinnedSet, todayStart)).push(s));
   // Search results stay fully visible so a match is never hidden in a folded group.
@@ -478,22 +477,6 @@ export async function renderSessions(filterText) {
     console.error('renderSessions error:', e);
     el.innerHTML = '<div class="empty-state">Error loading sessions</div>';
   }
-}
-
-// The landing page offers the latest non-scheduled chats as quick resume cards.
-function _renderLandingRecents(sessions, todayStart) {
-  const host = $('landing-recents');
-  if (!host) return;
-  const recent = sessions.filter(s => s.source !== 'cron')
-    .sort((a, b) => _lastActiveMs(b) - _lastActiveMs(a)).slice(0, 3);
-  host.innerHTML = recent.length ? '<div class="landing-recents-label">最近のチャット</div>' +
-    recent.map(s => '<button type="button" class="landing-recent" data-sid="' + escapeHtml(s.id || '') + '">' +
-      '<span class="landing-recent-title">' + escapeHtml(s.title || 'New chat') + '</span>' +
-      '<span class="landing-recent-time">' + _formatSessionTime(_lastActiveMs(s), todayStart) + '</span>' +
-    '</button>').join('') : '';
-  host.querySelectorAll('.landing-recent').forEach(btn => {
-    btn.addEventListener('click', () => selectSession(btn.dataset.sid));
-  });
 }
 
 export function filterSessions(text) {
