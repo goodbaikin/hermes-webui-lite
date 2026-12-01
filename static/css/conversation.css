@@ -228,7 +228,8 @@ button:focus-visible, summary:focus-visible, input:focus-visible {
 .code-copy-btn { min-height: 28px; padding: 4px 10px; border: 0; border-radius: 7px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .code-copy-btn:hover { background: color-mix(in srgb, var(--code-text) 10%, transparent); color: var(--code-text); }
 .code-copy-btn.copied { color: var(--tool-success); }
-.message .content .code-block pre { margin: 0; border: 0; border-radius: 0; }
+.message .content .code-block pre { margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; }
+.message .content .code-block pre code { display: block; padding: 14px 16px; overflow-x: auto; background: transparent; }
 
 /* Landing: resume cards for the latest chats. */
 #landing-recents { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; width: 100%; margin-top: 26px; }
