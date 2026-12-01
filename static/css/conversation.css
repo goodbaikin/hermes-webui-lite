@@ -222,6 +222,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible {
 .session-delete { font: 16px/1 var(--font-reading); width: 22px; border-radius: 6px; }
 .session-delete:hover { color: var(--status-bad); background: color-mix(in srgb, var(--status-bad) 12%, transparent); }
 @media (hover: hover) {
+  .session-pin, .session-delete { min-height: 22px; }
   .session-item:not(.pinned) .session-pin, .session-delete { opacity: 0; transition: opacity 120ms ease; }
   .session-item:hover .session-pin, .session-item:hover .session-delete { opacity: 0.8; }
 }
