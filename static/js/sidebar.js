@@ -177,6 +177,55 @@ export function closeProfileFilterDropdown() {
   if (dd) dd.style.display = 'none';
 }
 
+const LS_KEY_SIDEBAR_WIDTH = 'hermes_sidebar_width';
+const SIDEBAR_DEFAULT_WIDTH = 260;
+const SIDEBAR_MIN_WIDTH = 200;
+const SIDEBAR_MAX_WIDTH = 480;
+
+function _setSidebarWidth(width, persist) {
+  const max = Math.max(SIDEBAR_MIN_WIDTH, Math.min(SIDEBAR_MAX_WIDTH, window.innerWidth - 360));
+  const clamped = Math.round(Math.min(max, Math.max(SIDEBAR_MIN_WIDTH, width)));
+  document.documentElement.style.setProperty('--sidebar-width', clamped + 'px');
+  if (persist) {
+    try { localStorage.setItem(LS_KEY_SIDEBAR_WIDTH, String(clamped)); } catch (e) {}
+  }
+  return clamped;
+}
+
+export function initSidebarResize() {
+  const handle = $('sidebar-resizer');
+  if (!handle) return;
+  let saved = NaN;
+  try { saved = parseInt(localStorage.getItem(LS_KEY_SIDEBAR_WIDTH), 10); } catch (e) {}
+  if (saved) _setSidebarWidth(saved, false);
+  const current = () => $('sidebar').getBoundingClientRect().width;
+
+  handle.addEventListener('pointerdown', (event) => {
+    if (window.innerWidth <= 768 || event.button !== 0) return;
+    event.preventDefault();
+    handle.setPointerCapture(event.pointerId);
+    document.body.classList.add('sidebar-resizing');
+    const onMove = (e) => _setSidebarWidth(e.clientX, false);
+    const onEnd = (e) => {
+      handle.removeEventListener('pointermove', onMove);
+      handle.removeEventListener('pointerup', onEnd);
+      handle.removeEventListener('pointercancel', onEnd);
+      document.body.classList.remove('sidebar-resizing');
+      _setSidebarWidth(e.clientX, true);
+    };
+    handle.addEventListener('pointermove', onMove);
+    handle.addEventListener('pointerup', onEnd);
+    handle.addEventListener('pointercancel', onEnd);
+  });
+  handle.addEventListener('dblclick', () => _setSidebarWidth(SIDEBAR_DEFAULT_WIDTH, true));
+  handle.addEventListener('keydown', (event) => {
+    const step = { ArrowLeft: -16, ArrowRight: 16 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    _setSidebarWidth(current() + step, true);
+  });
+}
+
 export function getSidebarState() {
   try {
     const saved = localStorage.getItem('sidebarOpen');

@@ -2,7 +2,7 @@ import { $, escapeHtml, formatMarkdown, debounce, applyHighlight, hideConnection
 import { api } from 'api';
 import { state } from 'store';
 import { streamClient } from 'stream';
-import { toggleSidebar, closeSidebar, closeSessionSplit, initSplitPaneSelection, openLandingInSplit, persistSplitSession, restoreSessionSplit, renderSessions, selectSession, deleteSession, createSession, filterSessions, getSidebarState, loadSessions, toggleProfileFilterDropdown, closeProfileFilterDropdown, initProfileFilter } from 'sidebar';
+import { toggleSidebar, closeSidebar, closeSessionSplit, initSplitPaneSelection, openLandingInSplit, persistSplitSession, restoreSessionSplit, renderSessions, selectSession, deleteSession, createSession, filterSessions, getSidebarState, loadSessions, toggleProfileFilterDropdown, closeProfileFilterDropdown, initProfileFilter, initSidebarResize } from 'sidebar';
 import { hideLandingView, showLandingView } from 'views';
 import { loadMessages, clearMessages } from 'messages';
 import { handleKeydown, handleFiles, renderAttachments, removeAttachment, updateSendButton, abortStreaming, onSendButtonClick, resetInputHeight, setLandingLoading, onLandingSend, sendMessage, handlePaste, pollSessionUsage } from 'input';
@@ -388,6 +388,7 @@ document.addEventListener('DOMContentLoaded', async function() {
   try {
     initSubagents();
     initNodes();
+    initSidebarResize();
     initConversationUI();
     // Initialize connection manager
     if (typeof connection !== 'undefined' && connection.init) {

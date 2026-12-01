@@ -462,7 +462,6 @@
 }
 
 /* Compact read-only node inventory; native dialog owns focus and Escape. */
-#nodes-trigger { margin-top: 10px; width: 100%; min-height: 44px; }
 #nodes-modal {
   width: min(480px, 90vw); max-width: 90vw; max-height: 80vh; max-height: 80dvh;
   box-sizing: border-box; margin: auto; padding: 0; overflow-y: auto;

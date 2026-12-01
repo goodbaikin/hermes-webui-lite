@@ -32,7 +32,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible {
 #sync-state[data-state="connected"] { color: var(--status-good); }
 #sync-state[data-state="reconnecting"], #sync-state[data-state="connecting"] { color: var(--status-warn); }
 #sync-state[data-state="offline"] { color: var(--status-bad); }
-#sidebar { width: 260px; }
+#sidebar { width: var(--sidebar-width); }
 #sidebar-header { padding: 20px 14px 14px; gap: 12px; border-bottom: 0; }
 #new-chat-btn { display: flex; border-radius: 12px; padding: 12px 14px; font-size: 14px; background: var(--surface); }
 #sidebar-search { padding: 10px 12px; min-width: 0; border-radius: 10px; background: transparent; }
@@ -162,8 +162,8 @@ button:focus-visible, summary:focus-visible, input:focus-visible {
 }
 #chat-header, #landing-header { background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: blur(10px); }
 @media (max-width: 1024px) {
-  #sidebar.open ~ #main { margin-left: 260px; }
-  #sidebar.open ~ #main #landing-view { left: 260px; width: calc(100% - 260px); }
+  #sidebar.open ~ #main { margin-left: var(--sidebar-width); }
+  #sidebar.open ~ #main #landing-view { left: var(--sidebar-width); width: calc(100% - var(--sidebar-width)); }
   #chat-header { padding: 8px 14px; }
   .message { padding: 14px 22px; }
 }

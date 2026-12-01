@@ -132,8 +132,8 @@
 /* Desktop: landing-view shifts right when sidebar is open (push layout) */
 @media (min-width: 1025px) {
   #sidebar.open ~ #main #landing-view {
-    left: 260px;
-    width: calc(100% - 260px);
+    left: var(--sidebar-width);
+    width: calc(100% - var(--sidebar-width));
     right: auto;
   }
 }

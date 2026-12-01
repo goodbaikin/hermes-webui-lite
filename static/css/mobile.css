@@ -19,7 +19,7 @@
     transition: margin-left 0.3s ease;
   }
   #sidebar.open ~ #main {
-    margin-left: 260px;
+    margin-left: var(--sidebar-width);
   }
 
   /* Landing view push on mobile/tablet */
@@ -30,8 +30,8 @@
     transition: left 0.3s ease, width 0.3s ease;
   }
   #sidebar.open ~ #main #landing-view {
-    left: 260px;
-    width: calc(100% - 260px);
+    left: var(--sidebar-width);
+    width: calc(100% - var(--sidebar-width));
     right: auto;
   }
 }

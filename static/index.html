@@ -53,9 +53,18 @@ if (new URLSearchParams(window.location.search).get('pane') === '1') {
       </button>
     </div>
     <div id="profile-filter-dropdown" style="display:none;"></div>
-    <button id="nodes-trigger" class="settings-btn-small" type="button" aria-haspopup="dialog" aria-controls="nodes-modal">Available nodes</button>
   </div>
   <div id="session-list"></div>
+  <div id="sidebar-footer">
+    <button id="nodes-trigger" type="button" aria-haspopup="dialog" aria-controls="nodes-modal">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="3" y="4" width="18" height="7" rx="2"></rect><rect x="3" y="13" width="18" height="7" rx="2"></rect>
+        <line x1="7" y1="7.5" x2="7.01" y2="7.5"></line><line x1="7" y1="16.5" x2="7.01" y2="16.5"></line>
+      </svg>
+      <span>Nodes</span>
+    </button>
+  </div>
+  <div id="sidebar-resizer" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" tabindex="0"></div>
 </div>
 
 <div id="sidebar-overlay"></div>
