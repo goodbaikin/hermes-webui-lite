@@ -40,7 +40,6 @@ button:focus-visible, summary:focus-visible, input:focus-visible {
 #sync-state[data-state="offline"] { color: var(--status-bad); }
 #sidebar { width: var(--sidebar-width); }
 #sidebar-header { padding: 20px 14px 14px; gap: 12px; border-bottom: 0; }
-#new-chat-btn { display: flex; border-radius: 12px; padding: 12px 14px; font-size: 14px; background: var(--surface); }
 #sidebar-search { padding: 10px 12px; min-width: 0; border-radius: 10px; background: transparent; }
 #profile-filter-btn { min-width: 40px; min-height: 40px; border-radius: 10px; background: transparent; }
 #session-list { padding: 4px 10px 16px; scrollbar-width: thin; }
@@ -159,8 +158,6 @@ button:focus-visible, summary:focus-visible, input:focus-visible {
 #landing-usage-limits .usage-window { border-color: color-mix(in srgb, var(--border) 60%, transparent); }
 #landing-usage-limits .usage-details { right: auto; bottom: auto; left: 50%; top: calc(100% + 8px); transform: translateX(-50%); }
 #status-bar .status-runtime-chip { border-radius: 999px; padding: 3px 9px; transition: background 150ms ease; }
-#new-chat-btn { border: 1px solid var(--border); transition: border-color 150ms ease, background 150ms ease; }
-#new-chat-btn:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
 .session-item { position: relative; transition: background 120ms ease; }
 .session-item.active::before {
   content: ''; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px;
@@ -264,7 +261,20 @@ body.theme-light #status-bar #status-indicator { background: var(--surface); }
 ::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); }
 
 #sidebar { border-right: 1px solid var(--hairline); }
-#new-chat-btn { border-color: var(--hairline); font-weight: 600; box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 6%, transparent); }
+/* New chat: a quiet row led by a gradient compose tile, no box. */
+#new-chat-btn {
+  display: flex; gap: 11px; padding: 7px 10px 7px 7px; border: 0; border-radius: 12px; background: transparent;
+  font-size: 14px; font-weight: 600; letter-spacing: -0.01em; transition: background 150ms ease;
+}
+#new-chat-btn:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
+.new-chat-icon {
+  display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; flex-shrink: 0;
+  border-radius: 9px; background: var(--accent-grad); color: #0b0d12;
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 28%, transparent); transition: transform 150ms ease;
+}
+.new-chat-icon svg { width: 15px; height: 15px; }
+#new-chat-btn:hover .new-chat-icon { transform: scale(1.06); }
+body.theme-light .new-chat-icon { color: #fff; }
 #sidebar-search, #profile-filter-btn { border-color: var(--hairline); }
 #sidebar-search:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent); }
 .session-group-header { padding: 12px 10px 6px; font-size: 10.5px; letter-spacing: 0.08em; }
