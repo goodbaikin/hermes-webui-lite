@@ -10,6 +10,7 @@ let _container = null;
 let _isOpen = false;
 let _sessionId = '';
 let _keepaliveTimer = null;
+let _terminalGeneration = 0;
 
 function _getWsUrl(sessionId) {
   const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -20,17 +21,16 @@ function _getWsUrl(sessionId) {
 }
 
 function initTerminal(sessionId) {
+  // Session loads may finish out of order after a profile/session switch.
+  if (typeof state !== 'undefined' && (state.activeSessionId || '') !== (sessionId || '')) return;
+  const wasOpen = _isOpen;
+  _destroyTerminal(); // disconnect old input synchronously, before any awaits
   _sessionId = sessionId || '';
-  if (_isOpen && _ws) {
-    // Force close old terminal before reconnecting for new session
-    _destroyTerminal();
-    if (_isOpen) {
-      toggleTerminal();
-    }
-  }
+  if (wasOpen && _sessionId) return toggleTerminal();
 }
 
 function _destroyTerminal() {
+  ++_terminalGeneration;
   if (_keepaliveTimer) {
     clearInterval(_keepaliveTimer);
     _keepaliveTimer = null;
@@ -78,13 +78,15 @@ async function toggleTerminal() {
 
   // Always destroy old terminal before opening a new one
   _destroyTerminal();
+  const generation = _terminalGeneration;
 
   panel.style.display = 'flex';
   _isOpen = true;
 
-  if (!window.Terminal) {
+  if (!window.Terminal || !window.FitAddon) {
     await _loadXterm();
   }
+  if (!_isOpen || generation !== _terminalGeneration) return;
 
   // Show waiting message before creating terminal
   _container = document.createElement('div');
@@ -125,18 +127,13 @@ async function toggleTerminal() {
   _term.loadAddon(_fitAddon);
 
   await document.fonts.ready;
+  if (!_isOpen || generation !== _terminalGeneration) return;
   _term.open(_container);
   _fitAddon.fit();
 
-  _term.writeln('\x1b[90m[Closing old terminal...]\x1b[0m');
-
-  // Wait for server-side PTY cleanup to complete (avoid API Server race)
-  await new Promise(r => setTimeout(r, 500));
-
-  _term.clear();
-
+  const term = _term;
   _term.onData((data) => {
-    if (_ws && _ws.readyState === WebSocket.OPEN) {
+    if (_term === term && generation === _terminalGeneration && _ws && _ws.readyState === WebSocket.OPEN) {
       _ws.send(data);
     }
   });
@@ -156,30 +153,7 @@ async function toggleTerminal() {
 }
 
 function closeTerminal() {
-  const panel = document.getElementById('terminal-panel');
-  if (panel) panel.style.display = 'none';
-  _isOpen = false;
-  const btn = document.getElementById('terminal-toggle-btn');
-  if (btn) btn.classList.remove('active');
-  if (_keepaliveTimer) {
-    clearInterval(_keepaliveTimer);
-    _keepaliveTimer = null;
-  }
-  // Close WebSocket to trigger server-side PTY cleanup
-  if (_ws) {
-    try { _ws.close(); } catch (e) {}
-    _ws = null;
-  }
-  // Also dispose xterm and clear container so next open is fresh
-  if (_term) {
-    try { _term.dispose(); } catch (e) {}
-    _term = null;
-  }
-  if (_container && _container.parentNode) {
-    _container.parentNode.removeChild(_container);
-    _container = null;
-  }
-  _fitAddon = null;
+  _destroyTerminal();
 }
 
 function clearTerminal() {
@@ -248,6 +222,7 @@ async function _createTerminal() {
 }
 
 function _connect() {
+  if (!_isOpen) return;
   if (_keepaliveTimer) {
     clearInterval(_keepaliveTimer);
     _keepaliveTimer = null;
@@ -277,7 +252,7 @@ function _connect() {
     if (_ws !== ws) return; // stale connection
     let data = ev.data;
     if (data instanceof Blob) {
-      data.text().then(text => { _processMessage(text); });
+      data.text().then(text => { if (_ws === ws) _processMessage(text); });
       return;
     }
     if (data instanceof ArrayBuffer) {
@@ -307,8 +282,9 @@ function _processMessage(data) {
   }
   console.log('[terminal] recv:', data.substring(0, 50));
   try {
-    _term.write(data, () => {
-      _term.scrollToBottom();
+    const term = _term;
+    term.write(data, () => {
+      if (_term === term) term.scrollToBottom();
     });
   } catch (exc) {
     console.error('[terminal] term.write error:', exc);
@@ -328,7 +304,7 @@ function _sendResize() {
 
 function _loadXterm() {
   return new Promise((resolve, reject) => {
-    if (window.Terminal) { resolve(); return; }
+    if (window.Terminal && window.FitAddon) { resolve(); return; }
     const script = document.createElement('script');
     script.src = '/static/node_modules/xterm/lib/xterm.js';
     script.onload = () => {

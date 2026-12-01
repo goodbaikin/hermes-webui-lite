@@ -148,7 +148,10 @@ state.subscribe((oldState, newState, action) => {
     ++_syncRequest;
     window._clientOnlyStreamingStart = null;
   }
-  if (activeSessionChanged) ++_sessionSelection;
+  if (activeSessionChanged) {
+    ++_sessionSelection;
+    if (typeof initTerminal === 'function') initTerminal(newState.activeSessionId);
+  }
 
   if (streamingChanged || attachmentsChanged || activeSessionChanged) {
     updateSendButton('chat');
@@ -238,10 +241,7 @@ async function _handleSessionSwitch(id) {
     await initStatusBar(id);
   }
   if (!current()) return;
-  // Update terminal session ID
-  if (typeof initTerminal === 'function') {
-    initTerminal(id);
-  }
+
   // Restore response duration from stream-state if available
   if (streamState && streamState.response_duration_ms > 0 && typeof stopStatusBar === 'function') {
     stopStatusBar(streamState.response_duration_ms);

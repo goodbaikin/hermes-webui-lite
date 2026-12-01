@@ -772,7 +772,7 @@ async def websocket_proxy(request):
 
 async def _get_profile_config(profile_name):
     """Get profile config directly by profile name (no session required)."""
-    if not profile_name or profile_name == 'default':
+    if not profile_name:
         return None
     try:
         session = await _get_client_session()
@@ -786,7 +786,7 @@ async def _get_profile_config(profile_name):
             config = await resp.json()
             return {
                 'profile': profile_name,
-                'node_id': config.get('node_id', 'local'),
+                'node_id': config.get('node_id'),
                 'path_prefixes': config.get('path_prefixes', []),
                 'active_workspace': config.get('active_workspace'),
             }
@@ -815,25 +815,7 @@ async def _get_session_profile_config(session_id):
     except Exception:
         return None
 
-    # Resolve profile config from API Server
-    try:
-        session = await _get_client_session()
-        async with session.get(
-            f"{HERMES_API_URL}/api/profiles/{profile}",
-            headers={"Authorization": f"Bearer {_api_key}"},
-            timeout=aiohttp.ClientTimeout(total=5)
-        ) as resp:
-            if resp.status != 200:
-                return None
-            config = await resp.json()
-            return {
-                'profile': profile,
-                'node_id': config.get('node_id', 'local'),
-                'path_prefixes': config.get('path_prefixes', []),
-                'active_workspace': config.get('active_workspace'),
-            }
-    except Exception:
-        return None
+    return await _get_profile_config(profile)
 
 
 async def _node_exec(app, node_id, cmd, cwd=None, timeout=30):
@@ -898,96 +880,47 @@ async def terminal_websocket(request):
     await ws.prepare(request)
     logger.info(f"[terminal] WebSocket connected: session={session_id}")
 
-    # Resolve profile config to determine target node
-    profile_config = await _get_session_profile_config(session_id)
-    if not profile_config:
-        profile_from_query = request.query.get("profile", "")
-        if profile_from_query:
-            profile_config = await _get_profile_config(profile_from_query)
-    profile_name = profile_config.get('profile', 'default') if profile_config else 'default'
-    node_id = profile_config.get('node_id', 'local') if profile_config else 'local'
-    path_prefixes = profile_config.get('path_prefixes', []) if profile_config else []
-    initial_cwd = path_prefixes[0] if path_prefixes else None
-
-    if profile_name == 'default' and node_id == 'local':
-        node_id = 'default'
-
-    logger.info(f"[terminal] profile={profile_name} node_id={node_id} cwd={initial_cwd}")
-
-    # Check if existing terminal needs replacement (workspace/profile/node changed)
-    need_new_terminal = True
+    # Claim ownership before lookup/connect awaits; an older request must not
+    # replace a newer connection or remove its registry entry during cleanup.
+    entry = {'ws': ws, 'api_ws': None}
     async with _terminal_lock:
         old = _terminal_processes.get(key)
+        _terminal_processes[key] = entry
+    try:
         if old:
-            old_node = old.get('node_id', 'local')
-            old_profile = old.get('profile_name', 'default')
-            old_cwd = old.get('initial_cwd')
-            if old_node == node_id and old_profile == profile_name and old_cwd == initial_cwd:
-                # Same target — keep existing terminal, just swap the browser WebSocket
-                need_new_terminal = False
-                logger.info(f"[terminal] reusing existing PTY for session={session_id} node={node_id} profile={profile_name}")
-            else:
-                # Target changed — must kill old terminal and create new one
-                logger.info(f"[terminal] workspace changed: old={old_profile}/{old_node}/{old_cwd} -> new={profile_name}/{node_id}/{initial_cwd}, killing old PTY")
-
-    if need_new_terminal and old:
-        # Cancel forwarding task first (local PTY mode)
-        try:
-            if old.get('task'):
-                old['task'].cancel()
-                try:
-                    await old['task']
-                except asyncio.CancelledError:
-                    pass
-        except Exception:
-            pass
-        # Close API Server WS first (remote mode) so API Server kills the PTY
-        try:
-            if old.get('api_ws') and not old['api_ws'].closed:
-                await old['api_ws'].close()
-        except Exception:
-            pass
-        # Give API Server time to clean up the PTY before accepting new connection
-        await asyncio.sleep(0.3)
-        # Close browser WS
-        try:
-            if old.get('ws') and not old['ws'].closed:
-                await old['ws'].close()
-        except Exception:
-            pass
-        # Kill local bash process
-        try:
-            if old.get('proc'):
-                old['proc'].kill()
-                await old['proc'].wait()
-        except Exception:
-            pass
-        # Close master FD
-        try:
-            if old.get('master_fd') is not None:
-                os.close(old['master_fd'])
-        except Exception:
-            pass
-        async with _terminal_lock:
-            _terminal_processes.pop(key, None)
-        logger.info(f"[terminal] old PTY cleaned up for session={session_id}")
-
-    if not need_new_terminal:
-        # Just swap the WebSocket in the existing terminal entry
-        async with _terminal_lock:
-            _terminal_processes[key]['ws'] = ws
-        # For local PTY: forward messages from new browser WS to existing PTY
-        if node_id in ('local', 'lxc-207', 'default'):
-            return await _terminal_websocket_reuse_local(request, ws, key, session_id)
+            for connection in (old.get('api_ws'), old.get('ws')):
+                if connection is not None and not connection.closed:
+                    await connection.close()
+        if session_id and session_id != 'default':
+            profile_config = await _get_session_profile_config(session_id)
         else:
-            return await _terminal_websocket_reuse_remote(request, ws, key, session_id, node_id, profile_name)
-
-    if node_id in ('local', 'lxc-207'):
-        logger.info(f"[terminal] using PTY mode for local node={node_id}")
-        return await _terminal_websocket_api_server(request, ws, key, session_id, initial_cwd)
-    else:
-        logger.info(f"[terminal] using remote exec mode for node={node_id}")
-        return await _terminal_websocket_remote(request, ws, key, session_id, node_id, initial_cwd, profile_name)
+            profile_config = await _get_profile_config(request.query.get('profile') or 'default')
+        if _terminal_processes.get(key) is not entry or ws.closed:
+            return ws
+        if not profile_config:
+            await ws.send_str('\x1b[91m[Unable to resolve terminal profile]\x1b[0m\r\n')
+            await ws.close(code=1008)
+            return ws
+        profile_name = profile_config['profile']
+        node_id = profile_config.get('node_id')
+        if not isinstance(node_id, str) or not node_id:
+            await ws.close(code=1008)
+            return ws
+        # 'local' is local to the API host, not this WebUI process. All
+        # concrete nodes (including lxc-207) go through the API registry.
+        if node_id == 'local':
+            node_id = 'default'
+        path_prefixes = profile_config.get('path_prefixes', [])
+        initial_cwd = path_prefixes[0] if path_prefixes else None
+        return await _terminal_websocket_remote(
+            request, ws, key, session_id, node_id, entry, initial_cwd, profile_name)
+    finally:
+        async with _terminal_lock:
+            if _terminal_processes.get(key) is entry:
+                _terminal_processes.pop(key, None)
+        for connection in (entry.get('api_ws'), ws):
+            if connection is not None and not connection.closed:
+                await connection.close()
 
 
 async def _terminal_websocket_api_server(request, ws, key, session_id, initial_cwd=None):
@@ -1276,11 +1209,17 @@ async def _terminal_websocket_reuse_remote(request, ws, key, session_id, node_id
         except Exception:
             pass
 
+    # Either disconnect must finish the relay; gather alone leaves the other
+    # reader waiting forever and keeps a stale terminal entry registered.
+    relay_tasks = [asyncio.create_task(browser_to_api()), asyncio.create_task(api_to_browser())]
     try:
-        await asyncio.gather(browser_to_api(), api_to_browser(), return_exceptions=True)
+        await asyncio.wait(relay_tasks, return_when=asyncio.FIRST_COMPLETED)
     except Exception:
         pass
     finally:
+        for task in relay_tasks:
+            task.cancel()
+        await asyncio.gather(*relay_tasks, return_exceptions=True)
         if api_ws and not api_ws.closed:
             try:
                 await api_ws.close()
@@ -1298,7 +1237,7 @@ async def _terminal_websocket_reuse_remote(request, ws, key, session_id, node_id
     return ws
 
 
-async def _terminal_websocket_remote(request, ws, key, session_id, node_id, initial_cwd=None, profile_name=None):
+async def _terminal_websocket_remote(request, ws, key, session_id, node_id, entry, initial_cwd=None, profile_name=None):
     """Remote node terminal — bidirectional WebSocket streaming to API Server.
 
     Connects to API Server's /ws/nodes/{node_id}/terminal and proxies
@@ -1331,12 +1270,10 @@ async def _terminal_websocket_remote(request, ws, key, session_id, node_id, init
             await ws.close()
         return ws
 
-    async with _terminal_lock:
-        _terminal_processes[key] = {
-            'proc': None, 'ws': ws, 'task': None,
-            'master_fd': None, 'node_id': node_id, 'api_ws': api_ws,
-            'profile_name': profile_name or 'default', 'initial_cwd': initial_cwd
-        }
+    entry['api_ws'] = api_ws
+    if _terminal_processes.get(key) is not entry or ws.closed:
+        return ws  # terminal_websocket closes only this attempt's sockets
+    entry.update(node_id=node_id, profile_name=profile_name, initial_cwd=initial_cwd)
 
     # Send initial banner for remote mode (no prompt — wait for PTY to send real prompt)
     await ws.send_str(f'\x1b[90m[Connected to {node_id} via API Server]\x1b[0m\r\n')
@@ -1449,19 +1386,23 @@ async def _terminal_websocket_remote(request, ws, key, session_id, node_id, init
         except Exception as e:
             logger.error(f"[terminal] api_to_browser error: {e}", exc_info=True)
 
+    # Either disconnect must finish the relay; gather alone leaves the other
+    # reader waiting forever and keeps a stale terminal entry registered.
+    relay_tasks = [asyncio.create_task(browser_to_api()), asyncio.create_task(api_to_browser())]
     try:
-        await asyncio.gather(browser_to_api(), api_to_browser(), return_exceptions=True)
+        await asyncio.wait(relay_tasks, return_when=asyncio.FIRST_COMPLETED)
     except Exception:
         pass
     finally:
+        for task in relay_tasks:
+            task.cancel()
+        await asyncio.gather(*relay_tasks, return_exceptions=True)
         logger.info(f"[terminal] disconnecting from node {node_id}")
         if api_ws and not api_ws.closed:
             try:
                 await api_ws.close()
             except Exception:
                 pass
-        async with _terminal_lock:
-            _terminal_processes.pop(key, None)
         if not ws.closed:
             try:
                 await ws.close()
