@@ -115,6 +115,20 @@
 }
 
 /* Toggle switch */
+.settings-runtime-select {
+  max-width: 45%;
+  min-width: 100px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+.settings-runtime-select:disabled { opacity: 0.5; }
+#settings-runtime-status { min-height: 1.5em; }
+
 .settings-toggle {
   position: relative;
   display: inline-block;

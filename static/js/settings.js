@@ -3,7 +3,8 @@
 // ============================================================================
 import { api } from 'api';
 import { state } from 'store';
-import { fetchAvailableModels, fetchCurrentModel, setModel } from 'model-picker';
+import { fetchAvailableModels, setModel } from 'model-picker';
+import { escapeHtml } from 'utils';
 
 const LS_PREFIX = 'hermes_settings_';
 
@@ -134,6 +135,8 @@ let _modelsCache = null;
 let _currentModelCache = null;
 let _providersCache = null;
 let _currentProviderCache = null;
+let _runtimeDefaults = {};
+let _runtimeSaving = false;
 let _modelCacheByProvider = {}; // { providerId: { models: [], ts: number } }
 const SETTINGS_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 1 day
 
@@ -142,7 +145,8 @@ export async function openSettingsModal() {
   if (!_modal) return;
 
   // Always fetch fresh data when opening settings
-  const [cfg, avail] = await Promise.all([fetchCurrentModel(), fetchAvailableModels()]);
+  const [cfg, avail] = await Promise.all([api('GET', '/config'), fetchAvailableModels()]);
+  _runtimeDefaults = cfg;
   _currentModelCache = cfg.model || '';
   _currentProviderCache = cfg.provider || avail?.provider || '';
   _modelsCache = avail?.models || [];
@@ -181,6 +185,13 @@ function _renderSettingsContent() {
       <h3 class="settings-section-title">Model</h3>
       <div id="settings-provider-bar">${_buildProviderBarHtml()}</div>
       <div id="settings-model-list">${_buildModelOptionsHtml()}</div>
+    </div>
+
+    <div class="settings-section" id="settings-runtime-defaults">
+      <h3 class="settings-section-title">Model defaults</h3>
+      <p class="settings-desc">Saved in the server's default profile, shared across devices. Used unless a model or conversation overrides them. Applied on the next turn, not during a running response.</p>
+      <div id="settings-runtime-controls"></div>
+      <div class="settings-desc" id="settings-runtime-status" role="status" aria-live="polite"></div>
     </div>
 
     <div class="settings-section">
@@ -274,7 +285,63 @@ function _renderSettingsContent() {
     </div>
   `;
 
+  _renderRuntimeDefaults();
   _wireSettingsEvents();
+}
+
+function _renderRuntimeDefaults() {
+  const controls = document.getElementById('settings-runtime-controls');
+  if (!controls) return;
+  const metadata = (_modelsCache || []).find(model => model.id === _runtimeDefaults.model);
+  const efforts = metadata?.reasoning_efforts;
+  const fast = metadata?.supports_fast_mode === true;
+  const fields = [
+    ['reasoning_effort', 'Default reasoning', 'System default leaves reasoning to Hermes and the model.',
+      [['', 'System default'], ['none', 'Off'], ['minimal', 'Minimal'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['xhigh', 'XHigh'], ['max', 'Max']]],
+    ['service_tier', 'Default speed', fast ? 'Fast uses more quota and may cost more. Reasoning stays unchanged.' : 'Fast is unavailable for the current model / provider route.',
+      [['', 'Normal'], ['priority', 'Fast']]],
+  ];
+  const supported = Object.hasOwn(_runtimeDefaults, 'reasoning_effort');
+  controls.innerHTML = fields.map(([key, label, description, choices]) => {
+    const current = _runtimeDefaults[key] || '';
+    if (!choices.some(([value]) => value === current)) choices.push([current, current]);
+    return `<div class="settings-row">
+      <label class="settings-label" for="setting-${key}"><span>${label}</span><span class="settings-desc">${description}</span></label>
+      <select class="settings-runtime-select" id="setting-${key}" data-runtime-key="${key}"${!supported || _runtimeSaving ? ' disabled' : ''}>
+        ${choices.map(([value, text]) => {
+          const unavailable = key === 'service_tier' ? value === 'priority' && !fast : value && Array.isArray(efforts) && !efforts.includes(value);
+          return `<option value="${escapeHtml(value)}"${value === current ? ' selected' : ''}${unavailable && value !== current ? ' disabled' : ''}>${escapeHtml(text)}</option>`;
+        }).join('')}
+      </select></div>`;
+  }).join('');
+  if (!supported) document.getElementById('settings-runtime-status').textContent = 'Update the API Server to edit model defaults.';
+  controls.querySelectorAll('[data-runtime-key]').forEach(select => {
+    select.addEventListener('change', async () => {
+      if (_runtimeSaving) return;
+      const key = select.dataset.runtimeKey;
+      const value = select.value;
+      const status = document.getElementById('settings-runtime-status');
+      _runtimeSaving = true;
+      _renderRuntimeDefaults();
+      status.textContent = 'Saving…';
+      try {
+        const saved = await api('PATCH', '/config', { [key]: value });
+        if (!saved?.ok || !Object.hasOwn(saved, key)) throw new Error('Server did not save the setting');
+        _runtimeDefaults = { ..._runtimeDefaults, ...saved };
+        status.textContent = 'Saved. Conversation overrides are unchanged.';
+      } catch (error) {
+        status.textContent = 'Could not save model defaults: ' + error.message;
+      } finally {
+        _runtimeSaving = false;
+        _renderRuntimeDefaults();
+      }
+    });
+  });
+}
+
+async function _refreshRuntimeDefaults() {
+  _runtimeDefaults = await api('GET', '/config');
+  _renderRuntimeDefaults();
 }
 
 function _buildProviderBarHtml() {
@@ -392,7 +459,7 @@ function _wireSettingsEvents() {
   if (providerBar) {
     providerBar.addEventListener('click', async (e) => {
       const btn = e.target.closest('.settings-provider-btn');
-      if (!btn) return;
+      if (!btn || _runtimeSaving) return;
       const newProvider = btn.dataset.provider;
       if (newProvider === _currentProviderCache) return;
 
@@ -424,11 +491,12 @@ function _wireSettingsEvents() {
       }
 
       // Also update server config
-      await setModel(null, newProvider);
+      const ok = await setModel(null, newProvider);
 
       if (data && data.models) {
         _modelsCache = data.models;
       }
+      if (ok) await _refreshRuntimeDefaults();
 
       // Rebuild model list
       if (modelList) {
@@ -442,7 +510,7 @@ function _wireSettingsEvents() {
   if (modelList) {
     modelList.addEventListener('click', async (e) => {
       const opt = e.target.closest('.settings-model-option');
-      if (!opt) return;
+      if (!opt || _runtimeSaving) return;
       const modelId = opt.dataset.value;
       if (!modelId || modelId === _currentModelCache) return;
 
@@ -452,6 +520,7 @@ function _wireSettingsEvents() {
       const ok = await setModel(modelId, _currentProviderCache);
       if (ok) {
         _currentModelCache = modelId;
+        await _refreshRuntimeDefaults();
         // Update header model picker label
         // Update header model picker label inline
         const headerLabel = document.querySelector('#model-picker-trigger .mp-trigger-label');
