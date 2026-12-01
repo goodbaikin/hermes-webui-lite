@@ -424,7 +424,7 @@ export async function renderSessions(filterText) {
       '<div class="session-item-right">' +
         (isStreamingHere ? '<span class="session-streaming" title="Streaming...">...</span>' : '') +
         '<span class="session-time">' + _formatSessionTime(_lastActiveMs(s), todayStart) + '</span>' +
-        '<span class="session-delete" data-sid="' + sid + '">[x]</span>' +
+        '<span class="session-delete" data-sid="' + sid + '" title="Delete" aria-label="Delete">&times;</span>' +
       '</div>' +
     '</div>';
   };

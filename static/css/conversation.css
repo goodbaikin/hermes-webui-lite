@@ -1,18 +1,20 @@
 /* Content-first conversation layer. Existing theme choices stay authoritative. */
 :root {
-  --bg: #15191f;
-  --sidebar: #101419;
-  --surface: #202831;
-  --input-bg: #202831;
-  --text: #e5eaf0;
-  --muted: #9ba8b5;
-  --border: #303b47;
-  --accent: #9acbb7;
-  --primary: #a6c5ed;
-  --code-bg: #10161d;
-  --code-text: #cedcf0;
+  --bg: #0e1015;
+  --sidebar: #0a0c10;
+  --surface: #191c23;
+  --input-bg: #15181e;
+  --text: #e7e9ee;
+  --muted: #8a93a3;
+  --border: #252a33;
+  --accent: #8fa3ff;
+  --primary: #c3a6ff;
+  --code-bg: #0b0d12;
+  --code-text: #d4ddf2;
+  --accent-grad: linear-gradient(135deg, var(--accent), var(--primary));
+  --hairline: color-mix(in srgb, var(--border) 70%, transparent);
   --conversation-width: 820px;
-  --font-reading: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans JP", sans-serif;
+  --font-reading: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif;
 }
 html, body { font-family: var(--font-reading); -webkit-font-smoothing: antialiased; }
 button, input, textarea { font-family: inherit; }
@@ -192,10 +194,70 @@ button:focus-visible, summary:focus-visible, input:focus-visible {
   .copy-btn, .rewind-btn { opacity: 0.7; min-width: 40px; min-height: 40px; }
   #chat-header button, #upload-btn, #send-btn { min-width: 44px; min-height: 44px; }
 }
-.theme-preview-graphite { background: linear-gradient(135deg, #15191f 50%, #202831 50%); border-color: #3a4856; }
 .settings-theme-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 #hermes-pet { bottom: calc(var(--composer-height, 112px) + 64px); right: 20px; }
 #hermes-pet .pet-sprite { width: 44px; height: 44px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
+
+/* Modern polish: quiet chrome, glass composer, gradient accent. */
+* { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--text) 16%, transparent) transparent; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--text) 16%, transparent); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
+::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+
+#sidebar { border-right: 1px solid var(--hairline); }
+#new-chat-btn { border-color: var(--hairline); font-weight: 600; box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 6%, transparent); }
+#sidebar-search, #profile-filter-btn { border-color: var(--hairline); }
+#sidebar-search:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent); }
+.session-group-header { padding: 12px 10px 6px; font-size: 10.5px; letter-spacing: 0.08em; }
+.session-item { min-height: 38px; padding: 8px 10px; margin-bottom: 1px; border-radius: 9px; }
+.session-item:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.session-item.active { background: color-mix(in srgb, var(--accent) 13%, transparent); }
+.session-item.active .session-title { color: var(--text); font-weight: 500; }
+.session-title { color: color-mix(in srgb, var(--text) 85%, var(--muted)); }
+.session-pin { font-size: 13px; min-width: 20px; }
+.session-delete { font: 16px/1 var(--font-reading); width: 22px; border-radius: 6px; }
+.session-delete:hover { color: var(--status-bad); background: color-mix(in srgb, var(--status-bad) 12%, transparent); }
+@media (hover: hover) {
+  .session-item:not(.pinned) .session-pin, .session-delete { opacity: 0; transition: opacity 120ms ease; }
+  .session-item:hover .session-pin, .session-item:hover .session-delete { opacity: 0.8; }
+}
+#sidebar-footer { border-top-color: var(--hairline); }
+
+#chat-header { border-bottom-color: var(--hairline); }
+#landing-header { height: 60px; padding: 10px 22px; border-bottom: 0; background: var(--bg); backdrop-filter: none; }
+#chat-title { letter-spacing: -0.01em; }
+
+.message.user .content { background: color-mix(in srgb, var(--accent) 9%, var(--surface)); border-color: color-mix(in srgb, var(--accent) 16%, var(--border)); border-radius: 20px 20px 6px 20px; }
+.message .content pre { border: 1px solid var(--hairline); }
+.message .content :not(pre) > code { border: 1px solid var(--hairline); }
+.message .content .activity-group { border-color: var(--hairline); background: color-mix(in srgb, var(--surface) 45%, transparent); }
+.copy-btn:hover, .rewind-btn:hover { background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--text); }
+
+#input-box, #landing-view .landing-input-box {
+  border-color: var(--hairline);
+  background: color-mix(in srgb, var(--input-bg) 88%, transparent);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 10px 30px #0005, inset 0 1px 0 color-mix(in srgb, var(--text) 5%, transparent);
+}
+#input-box:focus-within, #landing-view .landing-input-box:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+  box-shadow: 0 10px 30px #0005, 0 0 0 3px color-mix(in srgb, var(--accent) 15%, transparent);
+}
+#send-btn, #landing-view .landing-input-box .landing-send { background: var(--accent-grad); color: #0b0d12; box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 30%, transparent); transition: transform 120ms ease, filter 120ms ease; }
+#send-btn:not(:disabled):hover, #landing-view .landing-input-box .landing-send:not(:disabled):hover { filter: brightness(1.08); transform: translateY(-1px); }
+#send-btn:disabled, #landing-view .landing-input-box .landing-send:disabled { background: var(--surface); box-shadow: none; }
+#landing-view .landing-input-box textarea, #landing-view #landing-input { font-family: var(--font-reading); line-height: 1.6; }
+
+#landing-view .landing-title { font-weight: 700; letter-spacing: -0.035em; background: linear-gradient(120deg, var(--text) 25%, var(--accent) 65%, var(--primary)); -webkit-background-clip: text; background-clip: text; }
+#landing-view::before {
+  background:
+    radial-gradient(520px 280px at 42% 40%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 70%),
+    radial-gradient(420px 260px at 60% 52%, color-mix(in srgb, var(--primary) 9%, transparent), transparent 70%);
+}
+#landing-view .landing-runtime-bar .status-runtime-chip,
+#landing-view .landing-runtime-bar #landing-profile-picker-trigger { border-color: var(--hairline); transition: border-color 150ms ease, background 150ms ease; }
+.theme-preview-graphite { background: linear-gradient(135deg, #0e1015 50%, #8fa3ff 50%, #c3a6ff); border-color: #252a33; }
