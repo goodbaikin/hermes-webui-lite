@@ -29,6 +29,7 @@ const context = vm.createContext({ window, document, console, performance,
   fetch: async () => ({ ok: true, text: async () => '{}' }),
   WebSocket: class { constructor(url) { this.url = url; sockets.push(this); } close() {} },
 });
+vm.runInContext(await readFile(new URL('../static/marked.min.js', import.meta.url), 'utf8'), context);
 const modules = new Map();
 async function load(name) {
   if (!modules.has(name)) modules.set(name, new vm.SourceTextModule(await readFile(new URL('../static/js/' + name + '.js', import.meta.url), 'utf8'), { context }));
@@ -85,6 +86,40 @@ assert.equal(chat.querySelectorAll('.history-activity .tool-card').length, 2);
 assert(chat.querySelector('.history-activity').textContent.includes('result <safe>'));
 assert(chat.lastElementChild.textContent.includes('Answer remains visible.'));
 assert.equal(chat.querySelectorAll('.copy-btn').length, 1); assert.equal(chat.scrollTop, 200);
+const { formatMarkdown } = await imports('utils');
+const markupCases = ['<script>', '<SCRIPT>', '<style>', '<textarea>', '<!--',
+  '<script>alert(12345)</script>', '<img src=x onerror=alert(1)>'];
+for (const markup of markupCases) {
+  const text = '説明用の ' + markup + ' です。';
+  renderMessages([
+    { role: 'assistant', content: text },
+    { role: 'user', content: '後続の質問' },
+    { role: 'assistant', content: '後続の回答' },
+  ]);
+  assert.equal(chat.querySelectorAll(':scope > .message-wrap').length, 3, markup);
+  assert.equal(chat.querySelector('script, style, textarea, img'), null, markup);
+  assert(chat.firstElementChild.querySelector('.text-visible').textContent.includes(markup), markup);
+  assert(chat.lastElementChild.textContent.includes('後続の回答'), markup);
+  chat.innerHTML = '';
+  restoreStreamingDOM(chat, { partial_response: text });
+  assert.equal(chat.querySelector('script, style, textarea, img'), null, 'restored ' + markup);
+  const block = chat.querySelector('.text-block');
+  block.querySelector('.text-accumulator').textContent = text + ' 続き';
+  const renderer = ui.createStreamTextRenderer(chat);
+  renderer.queue(block); paint();
+  assert.equal(block.querySelector('.text-visible').textContent.trim(), text + ' 続き', 'streamed ' + markup);
+  assert.equal(chat.querySelector('script, style, textarea, img'), null, 'streamed ' + markup);
+}
+const markdownProbe = document.createElement('div');
+markdownProbe.innerHTML = formatMarkdown('**bold** [link](https://example.invalid) ![image](https://example.invalid/a.png)\n\n`<script>`\n\n```html\n<script>\n```\n\n| A | B |\n| - | - |\n| 1 | 2 |');
+assert.equal(markdownProbe.querySelector('strong').textContent, 'bold');
+assert.equal(markdownProbe.querySelector('a').getAttribute('href'), 'https://example.invalid');
+assert.equal(markdownProbe.querySelector('img').getAttribute('src'), 'https://example.invalid/a.png');
+assert.equal(markdownProbe.querySelector('code').textContent, '<script>');
+assert.equal(markdownProbe.querySelector('pre code').textContent.trim(), '<script>');
+assert.equal(markdownProbe.querySelectorAll('table td').length, 2);
+assert.equal(markdownProbe.querySelector('script'), null);
+chat.scrollTop = 200;
 chat.innerHTML = '';
 restoreStreamingDOM(chat, { stream_items: [
   { type: 'tool', event: 'started', tool_call_id: 'r1', tool_name: 'terminal' },

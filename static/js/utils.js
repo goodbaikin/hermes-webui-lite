@@ -43,8 +43,10 @@ export function formatMarkdown(text) {
   if (typeof marked === 'undefined' || !marked.parse) {
     return escapeHtml(text).split(String.fromCharCode(10)).join('<br>');
   }
-  // Use marked.js with synchronous parsing
-  let html = marked.parse(text, { breaks: false, gfm: true, async: false });
+  // Treat raw HTML in chat as text so an unclosed tag cannot swallow later turns.
+  const renderer = new marked.Renderer();
+  renderer.html = ({ text }) => escapeHtml(text);
+  let html = marked.parse(text, { breaks: false, gfm: true, async: false, renderer });
   // Only fix empty paragraphs
   html = html.replace(/<p><\/p>/g, '<br>');
   return html;
