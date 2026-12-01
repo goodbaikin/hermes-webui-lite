@@ -18,6 +18,21 @@ function extractContentText(content) {
   return String(content || "");
 }
 
+// Stored user rows keep images as "[Image attached at: <path>]" + "[screenshot]" text.
+const KEPT_IMAGE_RE = /^\[Image attached at: .*\/webui-images\/([0-9a-f]{32}\.(?:png|jpg|gif|webp))\]$/;
+
+function splitStoredImages(text) {
+  const images = [];
+  let placeholders = 0;
+  const lines = text.split("\n").filter(line => {
+    const match = KEPT_IMAGE_RE.exec(line);
+    if (match) { images.push(match[1]); return false; }
+    if (line === "[screenshot]") { placeholders++; return false; }
+    return true;
+  });
+  return { text: lines.join("\n").trimEnd(), images, missing: Math.max(0, placeholders - images.length) };
+}
+
 export function clearMessages() {
   $("chat-messages").innerHTML = "";
 }
@@ -282,7 +297,9 @@ export function scrollToBottom() {
 
 export function renderMessage(m) {
   const role = m.role || "assistant";
-  const content = extractContentText(m.content);
+  let content = extractContentText(m.content);
+  const stored = role === "user" ? splitStoredImages(content) : null;
+  if (stored) content = stored.text;
   const glyph = role === "user" ? "❯" : role === "tool" ? "┊" : "┊";
   const cls = role === "tool" ? "assistant" : role;
 
@@ -359,6 +376,14 @@ export function renderMessage(m) {
           return '<div class="attachment-file">[file] ' + escapeHtml(a.name || "file") + "</div>";
         })
         .join("") +
+      "</div>";
+  } else if (stored && (stored.images.length || stored.missing)) {
+    attachmentHtml =
+      '<div class="attachments-preview">' +
+      stored.images
+        .map(name => '<img src="/api/images/' + name + '" loading="lazy" style="max-width:200px;max-height:200px;border-radius:4px;margin-top:4px;">')
+        .join("") +
+      (stored.missing ? '<div class="attachment-file">画像（保存されていません）</div>' : "") +
       "</div>";
   }
 
