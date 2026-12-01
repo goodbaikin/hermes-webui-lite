@@ -239,6 +239,7 @@ function renderModelDropdown(dropdown, scope) {
       }
       closeSessionModelPicker();
       renderTriggers();
+      if (scope === 'landing') window.dispatchEvent(new Event('hermes:landing-runtime'));
     });
   });
 }
@@ -391,6 +392,7 @@ export function resetSessionModelSelection() {
   _landingReasoning = '';
   _landingTier = null;
   renderTriggers();
+  window.dispatchEvent(new Event('hermes:landing-runtime'));
 }
 
 export function getCurrentSessionModelSelection() {

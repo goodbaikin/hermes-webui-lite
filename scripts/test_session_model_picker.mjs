@@ -32,7 +32,7 @@ async function setup(active = null, config = {}) {
     session.model_config = body.model_config === null ? {} : { ...session.model_config, ...plain(body) };
     return { session: plain(session) };
   };
-  const context = vm.createContext({ window, document, console, performance, $, api,
+  const context = vm.createContext({ window, document, console, Event: window.Event, performance, $, api,
     CustomEvent: window.CustomEvent, escapeHtml: s => String(s), hideLandingView() {},
     storage: { saveDraft() {}, clearDraft() {}, clearStreamingState() {} },
     localStorage: { getItem: () => null, setItem() {} }, history: { replaceState() {} },

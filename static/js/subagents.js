@@ -37,6 +37,7 @@ export function initSubagents() {
 
   function render() {
     trigger.disabled = !sessionId;
+    trigger.dataset.empty = String(rows.size === 0);
     trigger.textContent = `子エージェント ${[...rows.values()].filter(active).length}`;
     if (!opened) return;
     const focused = document.activeElement?.dataset.subagentId;

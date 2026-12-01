@@ -151,6 +151,7 @@ if (new URLSearchParams(window.location.search).get('pane') === '1') {
         </button>
         <div id="landing-session-reasoning-picker-dropdown"></div>
       </div>
+      <div id="landing-usage-limits" class="usage-limits-host" aria-label="Subscription usage limits"></div>
     </div>
   </div>
 
@@ -175,6 +176,7 @@ if (new URLSearchParams(window.location.search).get('pane') === '1') {
     <button id="subagents-trigger" class="status-runtime-chip" type="button" aria-expanded="false" aria-controls="subagents-modal" disabled>子エージェント 0</button>
     <div id="session-model-picker-dropdown"></div>
     <div id="session-reasoning-picker-dropdown"></div>
+    <div id="usage-limits" class="usage-limits-host" aria-label="Subscription usage limits"></div>
   </div>
 </div>
 
@@ -271,6 +273,7 @@ if (new URLSearchParams(window.location.search).get('pane') === '1') {
     "notify": "/static/js/notify.js?v={{VERSION}}",
     "sync": "/static/js/sync.js?v={{VERSION}}",
     "statusbar": "/static/js/statusbar.js?v={{VERSION}}",
+    "usage-limits": "/static/js/usage-limits.js?v={{VERSION}}",
     "subagents": "/static/js/subagents.js?v={{VERSION}}",
     "nodes": "/static/js/nodes.js?v={{VERSION}}",
     "profile-picker": "/static/js/profile-picker.js?v={{VERSION}}",
