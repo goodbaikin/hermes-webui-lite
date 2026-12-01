@@ -25,8 +25,9 @@ def _function(source: str, name: str) -> str:
 
 
 def test_reasoning_patch_does_not_pin_the_current_model():
-    method = _function(SESSION_PICKER, "applySessionReasoning")
-    assert "reasoning_config:" in method
+    assert "applySessionRuntime({ reasoning_config: reasoningConfig(effort) })" in SESSION_PICKER
+    method = _function(SESSION_PICKER, "applySessionRuntime")
+    assert "encodeURIComponent(sessionId), body)" in method
     assert "model:" not in method
     assert "provider:" not in method
 

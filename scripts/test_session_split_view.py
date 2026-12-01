@@ -70,7 +70,7 @@ def test_embedded_pane_hides_parent_navigation():
     assert "body.split-pane-mode #sidebar" in LAYOUT
     assert "body.split-pane-mode #sidebar-toggle" in LAYOUT
     assert "body.split-pane-mode #main" in LAYOUT
-    assert "@media (max-width: 1024px)" in LAYOUT
+    assert "@media (max-width: 768px)" in LAYOUT
 
 
 def test_landing_view_stays_inside_left_split_pane():

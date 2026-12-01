@@ -46,7 +46,7 @@ def test_app_switches_to_pending_continuation_after_stream_finish():
     assert "window._pendingContinuationSessionId = newSessionId" in source
     assert "const pendingContinuation = window._pendingContinuationSessionId" in source
     assert "history.replaceState(null, '', '#' + pendingContinuation)" in source
-    assert "if (state.activeSessionId) await loadMessages({ sessionId: state.activeSessionId });" in source
+    assert "if (state.activeSessionId) await loadMessages({ sessionId: state.activeSessionId, preserveScroll: true, skipIfStreaming: true });" in source
 
 
 def test_resumed_stream_refreshes_messages_when_finished():
