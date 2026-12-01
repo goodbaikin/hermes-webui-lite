@@ -48,6 +48,32 @@ body {
   background-image: none;
 }
 
+/* Theme: light (code blocks stay dark for the highlight.js theme) */
+body.theme-light {
+  --bg: #f6f7fa;
+  --sidebar: #eef0f5;
+  --surface: #ffffff;
+  --text: #1c2030;
+  --muted: #687085;
+  --accent: #5868ee;
+  --border: #dde0e8;
+  --user-bg: #f6f7fa;
+  --assistant-bg: #ffffff;
+  --input-bg: #ffffff;
+  --code-bg: #1b1e27;
+  --code-text: #d4ddf2;
+  --tool-title: #5b4fd6;
+  --tool-success: #13865b;
+  --tool-error: #d4483b;
+  --status-good: #16a05a;
+  --status-warn: #b9770b;
+  --status-bad: #d4483b;
+  --primary: #9a5bf0;
+  --label: #687085;
+  --prompt: #5868ee;
+  --pattern-color: rgba(30, 40, 80, 0.07);
+}
+
 /* Theme: Matrix green */
 body.theme-matrix {
   --bg: #020b06;

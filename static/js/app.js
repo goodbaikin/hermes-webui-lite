@@ -648,6 +648,23 @@ document.addEventListener('DOMContentLoaded', async function() {
           return;
         }
 
+        const codeCopy = e.target.closest('.code-copy-btn');
+        if (codeCopy) {
+          const pre = codeCopy.closest('.code-block')?.querySelector('pre');
+          if (!pre) return;
+          navigator.clipboard.writeText(pre.innerText).then(function() {
+            codeCopy.textContent = 'Copied';
+            codeCopy.classList.add('copied');
+            setTimeout(function() {
+              codeCopy.textContent = 'Copy';
+              codeCopy.classList.remove('copied');
+            }, 1500);
+          }).catch(function(err) {
+            console.error('Copy failed:', err);
+          });
+          return;
+        }
+
         const btn = e.target.closest('.copy-btn');
         if (!btn) return;
         const wrap = btn.closest('.message-wrap.assistant');
@@ -842,7 +859,7 @@ function setupThemePicker(trigger, dropdown) {
 function applyTheme(theme) {
   const body = document.body;
   // Remove all theme classes
-  body.classList.remove('theme-graphite', 'theme-matrix', 'theme-neon', 'theme-amber');
+  body.classList.remove('theme-graphite', 'theme-light', 'theme-matrix', 'theme-neon', 'theme-amber');
   // Add selected theme class
   body.classList.add('theme-' + theme);
 

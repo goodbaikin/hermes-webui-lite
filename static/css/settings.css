@@ -305,6 +305,10 @@
 }
 
 /* Color previews */
+.theme-preview-light {
+  background: linear-gradient(135deg, #f6f7fa 0 58%, #5868ee 58%, #9a5bf0);
+}
+
 .theme-preview-matrix {
   background: linear-gradient(135deg, #020b06 0 58%, #00ff66 58%);
 }

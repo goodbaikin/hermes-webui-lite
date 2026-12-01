@@ -53,7 +53,7 @@ export const settings = {
   set expandEdits(v) { _save('expandEdits', v); },
   get theme() {
     const theme = _load('theme');
-    return ['graphite', 'matrix', 'neon', 'amber'].includes(theme) ? theme : DEFAULTS.theme;
+    return ['graphite', 'light', 'matrix', 'neon', 'amber'].includes(theme) ? theme : DEFAULTS.theme;
   },
   set theme(v) { _save('theme', v); },
   get pattern() {
@@ -424,6 +424,7 @@ function _buildModelOptionsHtml() {
 function _buildThemeOptionsHtml() {
   const themes = [
     { key: 'graphite', label: 'Graphite' },
+    { key: 'light', label: 'Light' },
     { key: 'matrix', label: 'Matrix' },
     { key: 'neon', label: 'Neon' },
     { key: 'amber', label: 'Amber' },
@@ -603,7 +604,7 @@ function _wireSettingsEvents() {
 
 function _applyTheme(theme) {
   const body = document.body;
-  body.classList.remove('theme-graphite', 'theme-matrix', 'theme-neon', 'theme-amber');
+  body.classList.remove('theme-graphite', 'theme-light', 'theme-matrix', 'theme-neon', 'theme-amber');
   body.classList.add('theme-' + theme);
 }
 

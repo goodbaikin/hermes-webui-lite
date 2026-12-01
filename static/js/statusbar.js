@@ -83,9 +83,8 @@ function renderContextHtml() {
   if (!_ctxMax) return '';
   const invalid = _ctxUsed > _ctxMax;
   const color = ctxColorClass(invalid ? 100 : _ctxPct);
-  const filled = Math.round(Math.max(0, Math.min(100, _ctxPct)) / 10);
-  const bar = invalid ? '!!!!!!!!!!' : '█'.repeat(filled) + '░'.repeat(10 - filled);
-  return `<span class="ctx-bar ${color}" aria-hidden="true">[${bar}]</span>
+  const width = invalid ? 100 : Math.max(0, Math.min(100, _ctxPct));
+  return `<span class="ctx-bar ctx-meter ${color}" aria-hidden="true"><i style="width:${width}%"></i></span>
     <span class="ctx-pct ${color}">${invalid ? 'ERR' : `${_ctxPct}%`}</span>`;
 }
 

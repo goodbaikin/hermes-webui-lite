@@ -59,4 +59,21 @@ export function applyHighlight(root) {
     hljs.highlightElement(block);
     block.setAttribute('data-highlighted', 'yes');
   });
+  decorateCodeBlocks(root);
+}
+
+// Give answer code blocks a header with the language and a copy button.
+export function decorateCodeBlocks(root) {
+  root.querySelectorAll('.text-visible pre').forEach(pre => {
+    if (pre.parentElement?.classList.contains('code-block')) return;
+    const code = pre.querySelector('code');
+    const langClass = code && Array.from(code.classList).find(c => c.startsWith('language-'));
+    const lang = langClass ? langClass.slice(9) : 'text';
+    const wrap = document.createElement('div');
+    wrap.className = 'code-block';
+    wrap.innerHTML = '<div class="code-head"><span class="code-lang">' + escapeHtml(lang) + '</span>' +
+      '<button type="button" class="code-copy-btn" aria-label="Copy code">Copy</button></div>';
+    pre.replaceWith(wrap);
+    wrap.appendChild(pre);
+  });
 }

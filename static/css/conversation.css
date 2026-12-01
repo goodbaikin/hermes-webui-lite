@@ -11,6 +11,7 @@
   --primary: #c3a6ff;
   --code-bg: #0b0d12;
   --code-text: #d4ddf2;
+  --tool-title: #b3a8ff;
   --accent-grad: linear-gradient(135deg, var(--accent), var(--primary));
   --hairline: color-mix(in srgb, var(--border) 70%, transparent);
   --conversation-width: 820px;
@@ -194,9 +195,79 @@ button:focus-visible, summary:focus-visible, input:focus-visible {
   .copy-btn, .rewind-btn { opacity: 0.7; min-width: 40px; min-height: 40px; }
   #chat-header button, #upload-btn, #send-btn { min-width: 44px; min-height: 44px; }
 }
-.settings-theme-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.settings-theme-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 #hermes-pet { bottom: calc(var(--composer-height, 112px) + 64px); right: 20px; }
 #hermes-pet .pet-sprite { width: 44px; height: 44px; }
+/* Status bar: one quiet pill group; the model leads, the rest recede. */
+#status-bar #status-indicator {
+  padding: 2px; gap: 2px; border: 1px solid var(--hairline); border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 55%, transparent);
+}
+#status-bar .status-runtime-chip { min-height: 28px; padding: 3px 10px; border-radius: 999px; color: var(--muted); transition: background 150ms ease, color 150ms ease; }
+#status-bar .status-runtime-chip:hover, #status-bar .status-runtime-chip.open { background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--text); }
+#status-bar #session-model-picker-trigger .model-name { color: var(--text); font-weight: 600; }
+#status-bar #subagents-trigger { border: 1px solid var(--hairline); }
+.ctx-meter { display: inline-block; width: 44px; height: 5px; overflow: hidden; border-radius: 999px; background: color-mix(in srgb, var(--text) 12%, transparent); letter-spacing: 0; }
+.ctx-meter i { display: block; height: 100%; border-radius: inherit; background: currentColor; transition: width 300ms ease; }
+.ctx-meter.ctx-good i { background: var(--accent-grad); }
+.ctx-pct.ctx-good { color: var(--muted); }
+.status-inspector-chip .ctx-pct { font-variant-numeric: tabular-nums; }
+
+/* Code blocks: language and copy in a header strip; works on every palette. */
+.message .content .code-block {
+  margin: 14px 0; overflow: hidden; border-radius: 12px; background: var(--code-bg);
+  border: 1px solid color-mix(in srgb, var(--code-text) 12%, transparent);
+}
+.code-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 6px 4px 14px;
+  background: color-mix(in srgb, var(--code-text) 5%, var(--code-bg));
+  border-bottom: 1px solid color-mix(in srgb, var(--code-text) 10%, transparent);
+  color: color-mix(in srgb, var(--code-text) 60%, transparent); font: 11px/1.4 var(--font-reading);
+}
+.code-lang { font-family: "SF Mono", Monaco, "Cascadia Code", monospace; letter-spacing: 0.02em; }
+.code-copy-btn { min-height: 28px; padding: 4px 10px; border: 0; border-radius: 7px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.code-copy-btn:hover { background: color-mix(in srgb, var(--code-text) 10%, transparent); color: var(--code-text); }
+.code-copy-btn.copied { color: var(--tool-success); }
+.message .content .code-block pre { margin: 0; border: 0; border-radius: 0; }
+
+/* Landing: resume cards for the latest chats. */
+#landing-recents { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; width: 100%; margin-top: 26px; }
+#landing-recents:empty, body.split-pane-mode #landing-recents { display: none; }
+.landing-recents-label { grid-column: 1 / -1; padding-left: 4px; color: var(--muted); font-size: 11px; letter-spacing: 0.06em; }
+.landing-recent {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; min-height: 76px; padding: 12px 14px;
+  border: 1px solid var(--hairline); border-radius: 14px; background: color-mix(in srgb, var(--surface) 55%, transparent);
+  color: var(--text); font: inherit; text-align: left; cursor: pointer;
+  transition: border-color 150ms ease, background 150ms ease, transform 150ms ease;
+}
+.landing-recent:hover { border-color: color-mix(in srgb, var(--accent) 50%, transparent); background: color-mix(in srgb, var(--accent) 7%, var(--surface)); transform: translateY(-1px); }
+.landing-recent-title { display: -webkit-box; overflow: hidden; font-size: 13px; line-height: 1.45; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.landing-recent-time { margin-top: auto; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+@media (max-width: 600px) {
+  #landing-recents { grid-template-columns: 1fr; gap: 6px; }
+  .landing-recent { flex-direction: row; align-items: center; justify-content: space-between; min-height: 44px; padding: 10px 14px; }
+  .landing-recent-title { -webkit-line-clamp: 1; }
+  .landing-recent-time { margin-top: 0; flex-shrink: 0; }
+}
+
+/* Motion: live messages slide in; the thinking label shimmers. */
+@keyframes messageEnter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.message-enter { animation: messageEnter 280ms cubic-bezier(0.2, 0.7, 0.3, 1) both; }
+@keyframes textShimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.face-ticker .face-verb {
+  background: linear-gradient(90deg, var(--muted) 35%, var(--text) 50%, var(--muted) 65%) 0 0 / 200% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: textShimmer 1.8s linear infinite;
+}
+
+/* Light theme: replace dark-only overlays and shadows. */
+body.theme-light { color-scheme: light; }
+body.theme-light :is(#input-box, #landing-view .landing-input-box) { box-shadow: 0 8px 24px rgba(30, 40, 80, 0.08); }
+body.theme-light :is(#input-box, #landing-view .landing-input-box):focus-within { box-shadow: 0 8px 24px rgba(30, 40, 80, 0.08), 0 0 0 3px color-mix(in srgb, var(--accent) 15%, transparent); }
+body.theme-light :is(#send-btn, #landing-view .landing-input-box .landing-send):not(:disabled) { color: #fff; }
+body.theme-light .message .content :not(pre) > code { background: color-mix(in srgb, var(--accent) 8%, var(--surface)); color: #4b3fc2; }
+body.theme-light #scroll-latest { box-shadow: 0 4px 18px rgba(30, 40, 80, 0.12); }
+body.theme-light .landing-recent, body.theme-light #status-bar #status-indicator { background: var(--surface); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }

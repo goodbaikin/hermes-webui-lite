@@ -443,6 +443,7 @@ async function _sendMessageImpl(continuation = null) {
   const frag = document.createDocumentFragment();
   const userWrap = document.createElement('div');
   userWrap.innerHTML = renderMessage(userMsg);
+  userWrap.firstElementChild?.classList.add('message-enter');
   while (userWrap.firstChild) frag.appendChild(userWrap.firstChild);
   chatEl.appendChild(frag);
 
@@ -469,7 +470,7 @@ async function _sendMessageImpl(continuation = null) {
 
     const assistantFrag = document.createDocumentFragment();
   const asstWrap = document.createElement('div');
-  asstWrap.innerHTML = '<div class="message-wrap assistant" id="' + msgId + '" data-streaming="true">' +
+  asstWrap.innerHTML = '<div class="message-wrap assistant message-enter" id="' + msgId + '" data-streaming="true">' +
     '<div class="message assistant"><div class="prompt-glyph">┊</div>' +
     '<div class="content" id="' + contentElId + '" data-streaming="true">' +
     '<div class="stream-area"></div>' +
