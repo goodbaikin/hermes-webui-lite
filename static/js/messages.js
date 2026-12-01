@@ -24,8 +24,10 @@ export function clearMessages() {
 
 // Pagination state per session
 let _loadRequest = 0;
-state.subscribe((oldState, newState) => {
-  if (oldState.activeSessionId !== newState.activeSessionId) ++_loadRequest;
+state.subscribe((oldState, newState, action) => {
+  // History requested before this send must not replace its DOM or socket.
+  if (oldState.activeSessionId !== newState.activeSessionId ||
+      (action.type === 'STREAMING_START' && action.payload.sessionId === newState.activeSessionId)) ++_loadRequest;
 });
 const _paginationState = new Map(); // sessionId -> { offset, total, hasMore, isLoading }
 
