@@ -390,10 +390,16 @@ export function renderMessage(m) {
   // Assistant message actions
   let actionButtonsHtml = "";
   if (role === "assistant" && content && content.trim()) {
+    const idAttr = m.id != null ? ' data-message-id="' + escapeHtml(String(m.id)) + '"' : '';
     const rewindButtonHtml = m.id != null && !(m.tool_calls && m.tool_calls.length)
-      ? '<button class="rewind-btn" title="ここまで巻き戻す" aria-label="ここまで巻き戻す" data-message-id="' + escapeHtml(String(m.id)) + '">' +
+      ? '<button class="rewind-btn" title="ここまで巻き戻す" aria-label="ここまで巻き戻す"' + idAttr + '>' +
         '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">' +
         '<path d="M3 12a9 9 0 1 0 3-6.7"></path><path d="M3 4v8h8"></path>' +
+        '</svg></button>' +
+        '<button class="rewind-btn fork-btn" title="ここから分岐" aria-label="ここから分岐"' + idAttr + '>' +
+        '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">' +
+        '<circle cx="6" cy="5" r="2"></circle><circle cx="6" cy="19" r="2"></circle><circle cx="18" cy="8" r="2"></circle>' +
+        '<path d="M6 7v10"></path><path d="M18 10c0 4-6 3-12 7"></path>' +
         '</svg></button>'
       : '';
     actionButtonsHtml = '<div class="message-actions">' +

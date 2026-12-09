@@ -631,15 +631,22 @@ document.addEventListener('DOMContentLoaded', async function() {
       chatMessages.addEventListener('click', async function(e) {
         const rewindBtn = e.target.closest('.rewind-btn');
         if (rewindBtn) {
-          if (!confirm('この返答まで巻き戻しますか？ 元のチャットは残ります。')) return;
+          const fork = rewindBtn.classList.contains('fork-btn');
+          if (!confirm(fork ? 'この返答から新しいチャットに分岐しますか？'
+                            : 'この返答より後のやり取りを削除して巻き戻しますか？')) return;
           rewindBtn.disabled = true;
+          const sessionId = state.activeSessionId;
+          const body = { message_id: Number(rewindBtn.dataset.messageId) };
           try {
-            const data = await api('POST', '/sessions/' + state.activeSessionId + '/fork', {
-              message_id: rewindBtn.dataset.messageId
-            });
-            if (data?.session?.id) {
-              await loadSessions();
-              await selectSession(data.session.id);
+            if (fork) {
+              const data = await api('POST', '/sessions/' + sessionId + '/fork', body);
+              if (data?.session?.id) {
+                await loadSessions();
+                await selectSession(data.session.id);
+              }
+            } else {
+              await api('POST', '/sessions/' + sessionId + '/rewind', body);
+              await loadMessages({ sessionId });
             }
           } catch (err) {
             console.error('Rewind failed:', err);
