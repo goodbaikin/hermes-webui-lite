@@ -467,6 +467,7 @@ function _showProjectMenu(menu, sid) {
   if (!session) return _closeMenu();
   menu.dataset.mode = 'project';
   renderProjectMenu(menu, sessionKey(session));
+  menu.style.left = Math.max(8, Math.min(parseFloat(menu.style.left) || 8, window.innerWidth - menu.offsetWidth - 8)) + 'px';
   menu.querySelector('.popover-item')?.focus();
 }
 

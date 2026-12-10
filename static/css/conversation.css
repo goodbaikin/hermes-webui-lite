@@ -378,6 +378,7 @@ body.theme-light .new-chat-icon { color: #fff; }
 @media (hover: none) { .session-menu-btn { width: 36px; height: 36px; margin: -8px -6px -8px 0; } }
 #session-menu { position: fixed; top: 0; left: 0; right: auto; z-index: 300; width: 196px; }
 #session-menu .popover-item.danger { color: var(--status-bad); }
+#session-menu[data-mode="project"] { width: min(260px, calc(100vw - 16px)); }
 .session-pinned-mark { flex-shrink: 0; color: var(--muted); opacity: 0.8; }
 /* Connection state speaks only when something is wrong. */
 #sync-state:not([data-state="reconnecting"]):not([data-state="offline"]) { display: none; }
