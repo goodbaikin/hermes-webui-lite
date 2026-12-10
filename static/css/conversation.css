@@ -333,6 +333,8 @@ body.theme-light .new-chat-icon { color: #fff; }
    composer's left edge, and work/reasoning fold into one quiet dashed row. */
 .message.assistant .prompt-glyph { display: none; }
 .message-wrap.assistant + .message-wrap.assistant .message { padding-top: 0; }
+.message-wrap.assistant:has(+ .message-wrap.assistant) .message { padding-bottom: 0; }
+.message-wrap.assistant:has(+ .message-wrap.assistant) .activity-group { margin-bottom: 8px; }
 .message .content .activity-group,
 .message .content .reasoning-details {
   margin: 4px 0 14px; padding: 0; border: 1px dashed color-mix(in srgb, var(--text) 16%, transparent);
