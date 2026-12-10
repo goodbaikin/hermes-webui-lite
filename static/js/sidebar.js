@@ -105,9 +105,10 @@ function _lastActiveMs(s) {
 }
 
 function _sessionGroup(s, pinnedSet, todayStart) {
-  if (pinnedSet.has(s.id)) return 'pinned';
+  // A pinned chat stays in its project, at the top of that group.
   const project = projectOf(sessionKey(s));
   if (project) return 'project:' + project;
+  if (pinnedSet.has(s.id)) return 'pinned';
   if (s.source === 'cron') return 'cron';
   const t = _lastActiveMs(s);
   if (t >= todayStart) return 'today';
@@ -577,6 +578,7 @@ export async function renderSessions(filterText) {
         '<span class="session-title">' + title + '</span>' +
       '</div>' +
       '<div class="session-item-right">' +
+        (pinnedSet.has(sid) && projectOf(sessionKey(s)) ? '<svg class="session-pinned-mark" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" role="img" aria-label="ピン留め"><path d="M12 17v5" stroke="currentColor" stroke-width="2"></path><path d="M9 10.8V4h6v6.8l3 3.2v2H6v-2z"></path></svg>' : '') +
         '<span class="session-time">' + _formatSessionTime(_lastActiveMs(s), todayStart) + '</span>' +
         '<button type="button" class="session-menu-btn" data-sid="' + sid + '" title="チャットの操作" aria-label="チャットの操作" aria-haspopup="menu" aria-expanded="' + (_menuSid === sid) + '">' +
           '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><circle cx="19" cy="12" r="1.8"></circle></svg>' +

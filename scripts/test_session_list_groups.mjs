@@ -66,8 +66,9 @@ store.set('hermes_collapsed_session_groups', JSON.stringify([]));
 sessions.find(s => s.id === 'yesterday').lineage_root_id = 'yesterday-root';
 state.organizer = { projects: { p1: { name: 'Work' } }, chat_projects: { 'yesterday-root': 'p1', older: 'p1', 'pinned-old': 'p1' }, pins: {} };
 await renderSessions('');
-assert.deepEqual(headers(), ['▾Pinned1', '▾Work2', '▾Today2', '▾Scheduled1']);
+assert.deepEqual(headers(), ['▾Work3', '▾Today2', '▾Scheduled1'], 'a pinned project chat stays in its project');
 assert.deepEqual(rows(), ['pinned-old', 'yesterday', 'older', 'today-late', 'today-early', 'cron']);
+assert(list.querySelector('[data-sid="pinned-old"] .session-pinned-mark'), 'its pin shows on the row');
 
 // Status dots: first run treats every chat as read; later activity elsewhere is unread.
 state.organizer = { projects: {}, chat_projects: {}, pins: {} };
