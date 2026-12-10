@@ -683,7 +683,7 @@ export async function selectSession(id) {
 }
 
 export async function deleteSession(id) {
-  if (!confirm('Delete this chat?')) return;
+  if (!confirm('このチャットを削除しますか？')) return;
   try {
     await api('DELETE', '/sessions/' + id);
     if (state.activeSessionId === id) {
