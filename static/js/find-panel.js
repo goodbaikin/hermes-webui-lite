@@ -96,6 +96,14 @@ export function initFindPanel() {
   });
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && !panel.hidden) { close(); btn.focus(); }
+    // Ctrl/Cmd+F searches the whole chat; pressed again inside the field, the browser's own find takes over.
+    const findKey = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'f';
+    if (!findKey || e.isComposing || !state.activeSessionId || !btn.offsetParent) return;
+    if (!panel.hidden && document.activeElement === input) return;
+    e.preventDefault();
+    if (panel.hidden) btn.click();
+    input.focus();
+    input.select();
   });
   state.subscribe((prev, next) => {
     if (prev.activeSessionId !== next.activeSessionId) { close(); input.value = ''; }
