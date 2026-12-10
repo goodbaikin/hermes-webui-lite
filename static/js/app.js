@@ -823,13 +823,9 @@ document.addEventListener('DOMContentLoaded', async function() {
     }
 
     // Settings button
-    const settingsBtn = document.getElementById('settings-btn');
+    const settingsBtn = document.getElementById('settings-trigger');
     if (settingsBtn) {
       settingsBtn.addEventListener('click', openSettingsModal);
-    }
-    const landingSettingsBtn = document.getElementById('landing-settings-btn');
-    if (landingSettingsBtn) {
-      landingSettingsBtn.addEventListener('click', openSettingsModal);
     }
     const settingsClose = document.getElementById('settings-modal-close');
     if (settingsClose) {

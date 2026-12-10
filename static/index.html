@@ -65,6 +65,13 @@ if (new URLSearchParams(window.location.search).get('pane') === '1') {
       </svg>
       <span>Nodes</span>
     </button>
+    <button id="settings-trigger" type="button" aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <line x1="4" y1="7" x2="20" y2="7"></line><circle cx="9" cy="7" r="2.2"></circle>
+        <line x1="4" y1="17" x2="20" y2="17"></line><circle cx="15" cy="17" r="2.2"></circle>
+      </svg>
+      <span>設定</span>
+    </button>
   </div>
   <div id="sidebar-resizer" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" tabindex="0"></div>
 </div>
@@ -77,20 +84,22 @@ if (new URLSearchParams(window.location.search).get('pane') === '1') {
       <button id="sidebar-toggle" >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width:20px;height:20px;"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
       </button>
+      <div id="project-crumb">
+        <button id="project-btn" class="header-tool-btn" type="button" hidden aria-haspopup="menu" aria-expanded="false" aria-controls="project-menu" title="プロジェクトに追加">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>
+          <span id="project-btn-label"></span>
+        </button>
+        <div id="project-menu" class="header-popover" role="menu" aria-label="プロジェクト" hidden></div>
+      </div>
       <span id="chat-title" role="button" tabindex="0" title="名前を変更">Hermes</span>
     </div>
     <div id="chat-header-right">
       <span id="sync-state" data-state="idle" role="status" aria-live="polite">未接続</span>
       <div id="header-tools">
-        <button id="project-btn" class="header-tool-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="project-menu" title="プロジェクトに追加">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>
-          <span id="project-btn-label"></span>
-        </button>
         <button id="find-btn" class="header-tool-btn" type="button" aria-expanded="false" aria-controls="find-panel" title="セッション内検索・ピン留め（Ctrl+F）" aria-label="セッション内検索・ピン留め" aria-keyshortcuts="Control+F Meta+F">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
           <span id="find-btn-count"></span>
         </button>
-        <div id="project-menu" class="header-popover" role="menu" aria-label="プロジェクト" hidden></div>
         <div id="find-panel" class="header-popover" hidden>
           <input id="find-input" type="search" placeholder="このセッションを検索" aria-label="このセッションを検索" autocomplete="off">
           <div id="find-results" role="list" aria-live="polite"></div>
@@ -101,12 +110,6 @@ if (new URLSearchParams(window.location.search).get('pane') === '1') {
           <rect x="2" y="3" width="20" height="18" rx="2" ry="2"></rect>
           <line x1="6" y1="8" x2="10" y2="12"></line>
           <line x1="6" y1="16" x2="14" y2="16"></line>
-        </svg>
-      </button>
-      <button id="settings-btn" title="Settings">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;">
-          <circle cx="12" cy="12" r="3"></circle>
-          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
         </svg>
       </button>
       <button id="new-tab-btn" title="Open new chat in split view" aria-label="Open new chat in split view">
@@ -135,12 +138,6 @@ if (new URLSearchParams(window.location.search).get('pane') === '1') {
         </button>
         <span id="landing-chat-title">Hermes</span>
       </div>
-      <button id="landing-settings-btn" title="Settings">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;">
-          <circle cx="12" cy="12" r="3"></circle>
-          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
-        </svg>
-      </button>
       <button id="landing-new-tab-btn" title="Open new chat in split view" aria-label="Open new chat in split view">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;">
           <rect x="3" y="3" width="18" height="18" rx="2"></rect>

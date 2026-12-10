@@ -7,7 +7,7 @@ import { api } from 'api';
 import { streamClient } from 'stream';
 import { setLandingLoading } from 'input';
 import { resetSessionModelSelection } from 'session-model-picker';
-import { sessionKey, projectOf } from 'organizer';
+import { sessionKey, projectOf, renderProjectMenu, onProjectMenu } from 'organizer';
 
 const LS_KEY_PINNED = 'hermes_pinned_sessions';
 const LS_KEY_PROFILE_FILTER = 'hermes_profile_filter';
@@ -461,6 +461,15 @@ function _onMenu(action, sid) {
   }
 }
 
+// The ⋯ menu swaps in the project list for that chat instead of stacking a second popover.
+function _showProjectMenu(menu, sid) {
+  const session = state.sessions.find(s => s.id === sid);
+  if (!session) return _closeMenu();
+  menu.dataset.mode = 'project';
+  renderProjectMenu(menu, sessionKey(session));
+  menu.querySelector('.popover-item')?.focus();
+}
+
 function _menuElement() {
   let menu = $('session-menu');
   if (menu) return menu;
@@ -475,8 +484,15 @@ function _menuElement() {
     const item = e.target.closest('.popover-item');
     if (!item) return;
     const sid = _menuSid;
+    if (menu.dataset.mode !== 'project' && item.dataset.action === 'project') {
+      e.stopPropagation();  // The clicked item is replaced; the outside-click check would close the menu.
+      return _showProjectMenu(menu, sid);
+    }
+    const session = state.sessions.find(s => s.id === sid);
+    const projectMode = menu.dataset.mode === 'project';
     _closeMenu();
-    _onMenu(item.dataset.action, sid);
+    if (projectMode) { if (session) onProjectMenu(item.dataset.action, item.dataset.id, sessionKey(session)); }
+    else _onMenu(item.dataset.action, sid);
   });
   document.addEventListener('click', (e) => {
     if (!menu.contains(e.target) && !e.target.closest('.session-menu-btn')) _closeMenu();
@@ -498,10 +514,14 @@ function _openMenu(btn) {
   if (!menu.hidden && _menuSid === sid) return _closeMenu();
   _closeMenu();
   _menuSid = sid;
+  delete menu.dataset.mode;
   const item = (action, label, cls = '') =>
     '<button type="button" class="popover-item ' + cls + '" role="menuitem" data-action="' + action + '"><span>' + label + '</span></button>';
+  const session = state.sessions.find(s => s.id === sid);
+  const project = session && state.organizer.projects[projectOf(sessionKey(session))];
   menu.innerHTML = item('rename', '名前を変更') +
     item('pin', _isPinned(sid) ? 'ピン留めを外す' : 'ピン留め') +
+    item('project', project ? 'プロジェクト: ' + escapeHtml(project.name) + ' ›' : 'プロジェクトに追加 ›') +
     '<div class="popover-sep"></div>' + item('delete', '削除', 'danger');
   menu.hidden = false;
   const r = btn.getBoundingClientRect();

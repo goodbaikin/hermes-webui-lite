@@ -34,8 +34,11 @@ synthetic('api', { api: async (method, path, body) => { calls.push(method === 'G
 synthetic('stream', { streamClient: {} });
 synthetic('input', { setLandingLoading() {} });
 synthetic('session-model-picker', { resetSessionModelSelection() {} });
+const projectCalls = [];
 synthetic('organizer', { sessionKey: s => s.lineage_root_id || s.id,
-  projectOf: key => state.organizer.chat_projects[key] || null });
+  projectOf: key => state.organizer.chat_projects[key] || null,
+  renderProjectMenu: (menu, key) => { menu.innerHTML = '<button class="popover-item" data-action="assign" data-id="p9">P9</button>'; projectCalls.push(['render', key]); },
+  onProjectMenu: (action, id, key) => projectCalls.push([action, id, key]) });
 const sidebar = new vm.SourceTextModule(await readFile(new URL('../static/js/sidebar.js', import.meta.url), 'utf8'), { context });
 await sidebar.link(name => modules.get(name));
 await sidebar.evaluate();
@@ -98,7 +101,16 @@ assert.equal(list.querySelectorAll('.session-pin, .session-delete').length, 0);
 const openMenu = sid => list.querySelector('.session-menu-btn[data-sid="' + sid + '"]').dispatchEvent(new window.Event('click'));
 const menuItems = () => [...document.querySelectorAll('#session-menu .popover-item')].map(b => b.textContent);
 openMenu('fresh');
-assert.deepEqual(menuItems(), ['名前を変更', 'ピン留め', '削除']);
+assert.deepEqual(menuItems(), ['名前を変更', 'ピン留め', 'プロジェクトに追加 ›', '削除']);
+// Project assignment for any chat: the same popover swaps to the project list, keyed by lineage root.
+document.querySelector('#session-menu [data-action="project"]').dispatchEvent(new window.Event('click', { bubbles: true }));
+assert(!document.getElementById('session-menu').hidden, 'stays open on the project step');
+assert.deepEqual(projectCalls.at(-1), ['render', 'fresh']);
+document.querySelector('#session-menu [data-action="assign"]').dispatchEvent(new window.Event('click', { bubbles: true }));
+assert.deepEqual(projectCalls.at(-1), ['assign', 'p9', 'fresh']);
+assert(document.getElementById('session-menu').hidden);
+assert(!calls.some(c => c.startsWith('DELETE')), 'project actions never reach session delete');
+openMenu('fresh');
 context.prompt = (message, value) => { context.prompted = [message, value]; return ' Renamed '; };
 document.querySelector('#session-menu [data-action="rename"]').dispatchEvent(new window.Event('click', { bubbles: true }));
 await new Promise(resolve => setImmediate(resolve));
@@ -109,7 +121,7 @@ openMenu('fresh');
 document.querySelector('#session-menu [data-action="pin"]').dispatchEvent(new window.Event('click', { bubbles: true }));
 assert.deepEqual(JSON.parse(store.get('hermes_pinned_sessions')), ['fresh', 'pinned-old']);
 openMenu('fresh');
-assert.deepEqual(menuItems(), ['名前を変更', 'ピン留めを外す', '削除']);
+assert.deepEqual(menuItems(), ['名前を変更', 'ピン留めを外す', 'プロジェクトに追加 ›', '削除']);
 context.confirm = () => true;
 document.querySelector('#session-menu [data-action="delete"]').dispatchEvent(new window.Event('click', { bubbles: true }));
 await new Promise(resolve => setImmediate(resolve));

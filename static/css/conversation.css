@@ -381,3 +381,26 @@ body.theme-light .new-chat-icon { color: #fff; }
 .session-pinned-mark { flex-shrink: 0; color: var(--muted); opacity: 0.8; }
 /* Connection state speaks only when something is wrong. */
 #sync-state:not([data-state="reconnecting"]):not([data-state="offline"]) { display: none; }
+/* Header: project breadcrumb before the title; search and terminal, then the new pane at the edge. */
+#project-crumb { position: relative; display: flex; align-items: center; min-width: 0; flex-shrink: 1; max-width: 40%; }
+#project-btn { min-width: 0; min-height: 32px; padding: 4px 6px; margin-right: -6px; border-radius: 6px; color: var(--muted); }
+#project-btn[hidden] { display: none; }
+#project-btn #project-btn-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; }
+#project-btn::after { content: '›'; margin-left: 4px; color: var(--muted); opacity: 0.7; }
+#project-btn:hover { color: var(--text); background: color-mix(in srgb, var(--text) 7%, transparent); }
+#chat-header #project-btn { min-width: 0; min-height: 32px; }
+#project-menu { left: 0; right: auto; }
+#new-tab-btn { margin-left: 6px; }
+#landing-new-tab-btn { margin-left: auto; }
+#sidebar-footer { display: flex; gap: 4px; }
+#settings-trigger {
+  display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 8px 12px; border: 0; border-radius: 10px;
+  background: transparent; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; transition: background 120ms ease, color 120ms ease;
+}
+#settings-trigger svg { width: 16px; height: 16px; flex-shrink: 0; }
+#settings-trigger:hover, #settings-trigger:focus-visible { background: color-mix(in srgb, var(--text) 5%, transparent); color: var(--text); }
+#nodes-trigger { width: auto; flex: 1; }
+@media (max-width: 600px) {
+  #project-btn #project-btn-label { display: none; }
+  #project-crumb .header-popover { left: 0; right: auto; }
+}

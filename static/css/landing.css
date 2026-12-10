@@ -174,25 +174,6 @@ body.session-split-open #sidebar.open ~ #main #landing-view {
   gap: 12px;
 }
 
-#landing-settings-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: transparent;
-  border: none;
-  color: var(--muted);
-  cursor: pointer;
-  padding: 6px;
-  border-radius: 6px;
-  transition: color 0.15s, background 0.15s;
-  flex-shrink: 0;
-  margin-left: auto;
-}
-
-#landing-settings-btn:hover {
-  color: var(--text);
-  background: rgba(255,255,255,0.05);
-}
 #landing-sidebar-toggle {
   display: flex;
   background: transparent;

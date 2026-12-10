@@ -46,14 +46,16 @@ function syncPinButtons() {
 function syncProjectButton() {
   const btn = $('project-btn');
   if (!btn) return;
+  // A breadcrumb before the title, only for chats in a project; the sidebar ⋯ menu adds one.
   const project = state.organizer.projects[projectOf(chatKey(state.activeSessionId))];
-  btn.classList.toggle('active', !!project);
+  btn.hidden = !project;
   $('project-btn-label').textContent = project ? project.name : '';
-  btn.title = project ? 'プロジェクト: ' + project.name : 'プロジェクトに追加';
+  btn.title = project ? 'プロジェクト: ' + project.name : '';
 }
 
-function renderProjectMenu(menu) {
-  const current = projectOf(chatKey(state.activeSessionId));
+// key: the chat's lineage root (sessionKey); the header passes the open chat's.
+export function renderProjectMenu(menu, key) {
+  const current = projectOf(key);
   const projects = Object.entries(state.organizer.projects)
     .sort((a, b) => a[1].name.localeCompare(b[1].name, 'ja'));
   const item = (action, label, id, active) =>
@@ -67,8 +69,7 @@ function renderProjectMenu(menu) {
     (current ? item('rename', 'プロジェクト名を変更…') + item('delete', 'このプロジェクトを削除…') : '');
 }
 
-async function onProjectMenu(action, id) {
-  const key = chatKey(state.activeSessionId);
+export async function onProjectMenu(action, id, key) {
   const current = projectOf(key);
   const name = current ? state.organizer.projects[current].name : '';
   if (action === 'assign') return update('PUT', chatPath(key) + '/project', { project_id: id || null });
@@ -93,7 +94,7 @@ export function initOrganizer() {
   const close = () => { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); };
   btn.addEventListener('click', () => {
     if (!menu.hidden) return close();
-    renderProjectMenu(menu);
+    renderProjectMenu(menu, chatKey(state.activeSessionId));
     menu.hidden = false;
     btn.setAttribute('aria-expanded', 'true');
     menu.querySelector('.popover-item')?.focus();
@@ -102,7 +103,7 @@ export function initOrganizer() {
     const item = e.target.closest('.popover-item');
     if (!item) return;
     close();
-    onProjectMenu(item.dataset.action, item.dataset.id);
+    onProjectMenu(item.dataset.action, item.dataset.id, chatKey(state.activeSessionId));
   });
   document.addEventListener('click', e => {
     if (!menu.hidden && !menu.contains(e.target) && !btn.contains(e.target)) close();
