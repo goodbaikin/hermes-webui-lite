@@ -367,6 +367,25 @@ document.addEventListener('resume-session', async (e) => {
   }
 });
 
+async function setSessionTitle(id, title) {
+  try {
+    const data = await api('PATCH', '/sessions/' + encodeURIComponent(id), { title });
+    const saved = data?.session?.title || title;
+    state.dispatch({ type: 'SET_SESSIONS', payload: state.sessions.map(s => s.id === id ? { ...s, title: saved } : s) });
+  } catch (err) {
+    let reason = err.message;
+    try { reason = JSON.parse(err.message).error || reason; } catch (_) {}
+    alert('名前を変更できませんでした: ' + reason);
+  }
+}
+
+async function renameActiveSession() {
+  const session = state.sessions.find(s => s.id === state.activeSessionId);
+  if (!session) return;
+  const title = prompt('チャットの名前', session.title || '')?.trim();
+  if (title && title !== session.title) await setSessionTitle(session.id, title);
+}
+
 document.addEventListener('session-title-updated', (e) => {
   const { title } = e.detail;
   if (!title) return;
@@ -555,6 +574,10 @@ document.addEventListener('DOMContentLoaded', async function() {
       }
     });
 
+    const chatTitle = $('chat-title');
+    chatTitle.addEventListener('click', renameActiveSession);
+    chatTitle.addEventListener('keydown', e => { if (e.key === 'Enter') renameActiveSession(); });
+
     // Sidebar toggle buttons
     const sidebarToggle = $('sidebar-toggle');
     if (sidebarToggle) {
@@ -632,8 +655,8 @@ document.addEventListener('DOMContentLoaded', async function() {
         const rewindBtn = e.target.closest('.rewind-btn');
         if (rewindBtn) {
           const fork = rewindBtn.classList.contains('fork-btn');
-          if (!confirm(fork ? 'この返答から新しいチャットに分岐しますか？'
-                            : 'この返答より後のやり取りを削除して巻き戻しますか？')) return;
+          const forkTitle = fork ? prompt('この返答から新しいチャットに分岐します。\n分岐先の名前（空欄なら自動）', '') : '';
+          if (fork ? forkTitle === null : !confirm('この返答より後のやり取りを削除して巻き戻しますか？')) return;
           rewindBtn.disabled = true;
           const sessionId = state.activeSessionId;
           const body = { message_id: Number(rewindBtn.dataset.messageId) };
@@ -642,6 +665,7 @@ document.addEventListener('DOMContentLoaded', async function() {
               const data = await api('POST', '/sessions/' + sessionId + '/fork', body);
               if (data?.session?.id) {
                 await loadSessions();
+                if (forkTitle.trim()) await setSessionTitle(data.session.id, forkTitle.trim());
                 await selectSession(data.session.id);
               }
             } else {
