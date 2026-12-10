@@ -356,9 +356,10 @@ body.theme-light .new-chat-icon { color: #fff; }
 .message .content .activity-group:has(.unconfirmed) > summary::before { background: var(--status-warn); }
 .message .content .activity-group > summary::after,
 .message .content .reasoning-details > summary::after {
-  content: '›'; order: 3; margin-left: auto; font-size: 16px; line-height: 1; transition: transform 150ms ease;
+  content: ''; order: 3; width: 6px; height: 6px; margin: 0 3px 0 auto; flex-shrink: 0;
+  border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); transition: transform 150ms ease;
 }
-.message .content :is(.activity-group, .reasoning-details)[open] > summary::after { transform: rotate(90deg); }
+.message .content :is(.activity-group, .reasoning-details)[open] > summary::after { transform: translateY(-2px) rotate(45deg); }
 .message .content :is(.activity-group, .reasoning-details) > summary:hover { color: var(--text); }
 .message .content .activity-group .activity-label { flex: 0 1 auto; }
 .activity-items, .message .content .reasoning-details > pre { border-top: 1px dashed color-mix(in srgb, var(--text) 12%, transparent); }
