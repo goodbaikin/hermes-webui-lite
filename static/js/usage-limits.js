@@ -60,12 +60,12 @@ function render(view) {
   if (!node) return;
   const all = windows(view);
   const known = all.filter(window => remaining(window) !== null);
-  const chip = known.length
-    ? known.map(window => {
-      const left = remaining(window);
-      return `<span class="usage-item" data-level="${level(left)}"><span class="usage-label">${esc(window.label)}</span>${gauge(left)}<span class="usage-pct">${left}%</span></span>`;
-    }).join('')
-    : `<span class="usage-label">${!view.current ? 'Limits —' : view.loading ? 'Limits…' : 'Limits n/a'}</span>`;
+  // Nothing to report (loading, no quota for this provider): stay off the bar.
+  if (!known.length) { node.innerHTML = ''; return; }
+  const chip = known.map(window => {
+    const left = remaining(window);
+    return `<span class="usage-item" data-level="${level(left)}"><span class="usage-label">${esc(window.label)}</span>${gauge(left)}<span class="usage-pct">${left}%</span></span>`;
+  }).join('');
   const summary = known.map(window => `${window.label} ${remaining(window)}% left`).join(', ') || 'unavailable';
   const rows = all.map(window => {
     const left = remaining(window);

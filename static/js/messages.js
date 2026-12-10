@@ -148,23 +148,32 @@ export async function loadLineageMessages(sessionId, opts = {}) {
 // Replaces loadMessages/resume.js/stream-restore.js scattered DOM building.
 // Signature: renderMessages(msgs, { clear, append, streamingState })
 // ============================================================================
+// One turn reads as its final answer; tool runs and interim narration before it
+// fold into a single "作業の記録" row (the official Desktop's collapsed tool runs).
 function renderTranscript(msgs) {
   const output = [];
   let activity = [];
   function flushActivity() {
     if (!activity.length) return;
+    const calls = activity.reduce((n, m) => n + (m.tool_calls?.length || 0), 0);
     output.push('<div class="message-wrap assistant"><div class="message assistant">' +
       '<div class="prompt-glyph" aria-hidden="true">┊</div><div class="content">' +
-      renderActivityGroup(activity.map(renderMessage).join(''), '作業の記録', activity.length + '件', true) +
+      renderActivityGroup(activity.map(renderMessage).join(''), '作業の記録', (calls || activity.length) + '件', true) +
       '</div></div></div>');
     activity = [];
   }
-  for (const message of msgs) {
-    const toolOnly = message.role === 'tool' || (message.role === 'assistant' &&
-      !extractContentText(message.content).trim() && message.tool_calls?.length);
-    if (toolOnly) activity.push(message);
-    else { flushActivity(); output.push(renderMessage(message)); }
-  }
+  const hasText = m => m.role === 'assistant' && extractContentText(m.content).trim();
+  let final = -1;
+  msgs.forEach((message, i) => {
+    if (message.role === 'user' || i === 0) {
+      final = -1;
+      for (let j = message.role === 'user' ? i + 1 : i; j < msgs.length && msgs[j].role !== 'user'; j++) {
+        if (hasText(msgs[j])) final = j;
+      }
+    }
+    if (message.role === 'user' || i === final) { flushActivity(); output.push(renderMessage(message)); }
+    else activity.push(message);
+  });
   flushActivity();
   return output.join('');
 }

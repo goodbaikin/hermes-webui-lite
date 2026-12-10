@@ -48,7 +48,7 @@ usage.initUsageLimits(); usage.initUsageLimits();
 assert.equal(listeners.get('click').length, 1, 'idempotent initialization');
 // Landing first: no session, default profile and global model.
 assert.equal(calls.length, 1); assert.equal(last().path, '/usage-limits?profile=default');
-assert.match(chip('landing-usage-limits'), /Limits…/);
+assert.equal(html('landing-usage-limits'), '', 'nothing to report while loading');
 last().resolve(fixture()); await tick();
 assert.match(chip('landing-usage-limits'), /5h<\/span>.*width:75%.*75%/s);
 assert.match(chip('landing-usage-limits'), /7d<\/span>.*width:10%.*10%/s);
@@ -89,7 +89,7 @@ document.hidden = false; emit({ type: 'visibilitychange' }); await tick(); asser
 last().resolve({ available: false, unavailable_reason: 'API-key billing has no subscription quota' }); await tick();
 for (const used of [null, '25', NaN, -1, 101]) {
   await change('m' + String(used)); last().resolve({ ...fixture(), windows: [{ label: 'Session', used_percent: used }] }); await tick();
-  assert.match(chip(), /Limits n\/a/); assert.doesNotMatch(chip(), /\d+%/);
+  assert.equal(html(), '', 'unknown quota stays off the bar');
 }
 await change(null); assert.equal(last().path, '/usage-limits?profile=work&model=gpt-x&provider=openai-codex');
 

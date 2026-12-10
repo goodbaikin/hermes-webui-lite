@@ -86,6 +86,18 @@ assert.equal(chat.querySelectorAll('.history-activity .tool-card').length, 2);
 assert(chat.querySelector('.history-activity').textContent.includes('result <safe>'));
 assert(chat.lastElementChild.textContent.includes('Answer remains visible.'));
 assert.equal(chat.querySelectorAll('.copy-btn').length, 1); assert.equal(chat.scrollTop, 200);
+renderMessages([
+  { role: 'user', content: 'Fix it.' },
+  { role: 'assistant', content: 'Checking first.', tool_calls: [{ function: { name: 'read_file', arguments: '{}' } }] },
+  { role: 'tool', name: 'read_file', content: 'file body' },
+  { role: 'assistant', content: 'Now patching.', tool_calls: [{ function: { name: 'patch', arguments: '{}' } }, { function: { name: 'terminal', arguments: '{}' } }] },
+  { role: 'tool', name: 'patch', content: 'ok' },
+  { role: 'assistant', id: 11, content: 'Fixed.' },
+]);
+assert.equal(chat.querySelectorAll(':scope > .message-wrap').length, 3, 'user, one work row, final answer');
+assert.match(chat.querySelector('.history-activity .activity-meta').textContent, /^3件$/, 'counts tool calls');
+assert(chat.querySelector('.history-activity').textContent.includes('Now patching.'), 'narration folds into the work row');
+assert(chat.lastElementChild.textContent.includes('Fixed.'));
 const { formatMarkdown } = await imports('utils');
 const markupCases = ['<script>', '<SCRIPT>', '<style>', '<textarea>', '<!--',
   '<script>alert(12345)</script>', '<img src=x onerror=alert(1)>'];

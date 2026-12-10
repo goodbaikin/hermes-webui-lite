@@ -328,3 +328,41 @@ body.theme-light .new-chat-icon { color: #fff; }
 #landing-view .landing-runtime-bar .status-runtime-chip,
 #landing-view .landing-runtime-bar #landing-profile-picker-trigger { border-color: var(--hairline); transition: border-color 150ms ease, background 150ms ease; }
 .theme-preview-graphite { background: linear-gradient(135deg, #0e1015 50%, #8fa3ff 50%, #c3a6ff); border-color: #252a33; }
+
+/* Turns (after the official Desktop): no gutter glyph, the answer shares the
+   composer's left edge, and work/reasoning fold into one quiet dashed row. */
+.message.assistant .prompt-glyph { display: none; }
+.message-wrap.assistant + .message-wrap.assistant .message { padding-top: 0; }
+.message .content .activity-group,
+.message .content .reasoning-details {
+  margin: 4px 0 14px; padding: 0; border: 1px dashed color-mix(in srgb, var(--text) 16%, transparent);
+  border-radius: 8px; background: transparent;
+}
+.message .content .activity-group > summary,
+.message .content .reasoning-details > summary {
+  display: flex; align-items: center; gap: 9px; min-height: 38px; padding: 7px 12px;
+  color: var(--muted); font: 12.5px/1.5 var(--font-reading); list-style: none; cursor: pointer;
+}
+.reasoning-details > summary::-webkit-details-marker { display: none; }
+.message .content .activity-group > summary::before,
+.message .content .reasoning-details > summary::before {
+  content: ''; width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0;
+  background: color-mix(in srgb, var(--status-good) 75%, transparent); font-size: 0;
+}
+.message .content .reasoning-details > summary::before { background: color-mix(in srgb, var(--muted) 70%, transparent); }
+.message .content .activity-group[data-running="true"] > summary::before { background: var(--accent); animation: dotPulse 1.2s ease-in-out infinite; }
+.message .content .activity-group:has(.unconfirmed) > summary::before { background: var(--status-warn); }
+.message .content .activity-group > summary::after,
+.message .content .reasoning-details > summary::after {
+  content: '›'; order: 3; margin-left: auto; font-size: 16px; line-height: 1; transition: transform 150ms ease;
+}
+.message .content :is(.activity-group, .reasoning-details)[open] > summary::after { transform: rotate(90deg); }
+.message .content :is(.activity-group, .reasoning-details) > summary:hover { color: var(--text); }
+.message .content .activity-group .activity-label { flex: 0 1 auto; }
+.activity-items, .message .content .reasoning-details > pre { border-top: 1px dashed color-mix(in srgb, var(--text) 12%, transparent); }
+.message .content .reasoning-details > pre { margin: 0; padding: 10px 12px; border-width: 1px 0 0; border-radius: 0; background: transparent; font: 12.5px/1.6 var(--font-reading); color: var(--muted); }
+.activity-group .tool-card, .activity-group .tool-card.completed { border: 0; border-radius: 6px; background: color-mix(in srgb, var(--text) 3%, transparent); }
+.activity-group .tool-card.completed .tool-status { background: transparent; color: var(--muted); }
+.activity-group .tool-card.completed .tool-icon { color: var(--status-good); }
+@keyframes dotPulse { 50% { opacity: 0.35; } }
+.message.user .content { padding: 10px 15px; border: 0; border-radius: 14px 14px 4px 14px; background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
