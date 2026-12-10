@@ -7,6 +7,7 @@ import { api } from 'api';
 import { streamClient } from 'stream';
 import { setLandingLoading } from 'input';
 import { resetSessionModelSelection } from 'session-model-picker';
+import { sessionKey, projectOf } from 'organizer';
 
 const LS_KEY_PINNED = 'hermes_pinned_sessions';
 const LS_KEY_PROFILE_FILTER = 'hermes_profile_filter';
@@ -83,6 +84,8 @@ function _lastActiveMs(s) {
 
 function _sessionGroup(s, pinnedSet, todayStart) {
   if (pinnedSet.has(s.id)) return 'pinned';
+  const project = projectOf(sessionKey(s));
+  if (project) return 'project:' + project;
   if (s.source === 'cron') return 'cron';
   const t = _lastActiveMs(s);
   if (t >= todayStart) return 'today';
@@ -405,7 +408,12 @@ export async function renderSessions(filterText) {
 
   const now = new Date();
   const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const grouped = new Map(SESSION_GROUPS.map(([key]) => [key, []]));
+  // Project groups sit between Pinned and the date groups, by name.
+  const projectGroups = Object.entries(state.organizer.projects)
+    .sort((a, b) => a[1].name.localeCompare(b[1].name, 'ja'))
+    .map(([id, p]) => ['project:' + id, p.name]);
+  const groups = [SESSION_GROUPS[0], ...projectGroups, ...SESSION_GROUPS.slice(1)];
+  const grouped = new Map(groups.map(([key]) => [key, []]));
   sessionsToRender.forEach(s => grouped.get(_sessionGroup(s, pinnedSet, todayStart)).push(s));
   // Search results stay fully visible so a match is never hidden in a folded group.
   const collapsed = filterText ? [] : _getCollapsedGroups();
@@ -430,14 +438,15 @@ export async function renderSessions(filterText) {
   };
 
   try {
-    el.innerHTML = SESSION_GROUPS.map(([key, label]) => {
+    el.innerHTML = groups.map(([key, label]) => {
       const items = grouped.get(key);
       if (!items.length) return '';
       const isCollapsed = collapsed.indexOf(key) !== -1;
-      return '<div class="session-group' + (isCollapsed ? ' collapsed' : '') + '">' +
-        '<button type="button" class="session-group-header" data-group="' + key + '" aria-expanded="' + !isCollapsed + '">' +
+      const isProject = key.startsWith('project:');
+      return '<div class="session-group' + (isCollapsed ? ' collapsed' : '') + (isProject ? ' project-group' : '') + '">' +
+        '<button type="button" class="session-group-header" data-group="' + escapeHtml(key) + '" aria-expanded="' + !isCollapsed + '">' +
           '<span class="session-group-chevron">' + (isCollapsed ? '&#9656;' : '&#9662;') + '</span>' +
-          '<span>' + label + '</span>' +
+          '<span>' + escapeHtml(label) + '</span>' +
           '<span class="session-group-count">' + items.length + '</span>' +
         '</button>' +
         (isCollapsed ? '' : items.map(renderItem).join('')) +

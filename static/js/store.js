@@ -3,6 +3,7 @@
 // ============================================================================
 const _internalState = {
   sessions: [],
+  organizer: { projects: {}, chat_projects: {}, pins: {} },
   activeSessionId: null,
   streamingSessions: new Set(), // session IDs that are currently streaming — single source of truth
   sidebarOpen: false,
@@ -20,6 +21,7 @@ export const state = {
   // Proxy getters for backward compatibility with direct property access
   get sessions() { return this._state.sessions; },
   set sessions(v) { this._state.sessions = v; },
+  get organizer() { return this._state.organizer; },
   get activeSessionId() { return this._state.activeSessionId; },
   set activeSessionId(v) { this._state.activeSessionId = v; },
   // isStreaming is now a computed property — never set directly
@@ -91,6 +93,8 @@ export const state = {
       }
       case 'SET_SESSIONS':
         return { ...state, sessions: action.payload };
+      case 'SET_ORGANIZER':
+        return { ...state, organizer: action.payload };
       case 'SET_SIDEBAR':
         return { ...state, sidebarOpen: action.payload };
       case 'SET_ATTACHMENTS':

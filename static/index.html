@@ -26,6 +26,7 @@
   <link rel="stylesheet" href="/static/css/terminal.css?v={{VERSION}}">
   <link rel="stylesheet" href="/static/node_modules/xterm/css/xterm.css?v={{VERSION}}">
   <link rel="stylesheet" href="/static/css/conversation.css?v={{VERSION}}">
+  <link rel="stylesheet" href="/static/css/organizer.css?v={{VERSION}}">
 </head>
 <body>
 <script>
@@ -80,6 +81,21 @@ if (new URLSearchParams(window.location.search).get('pane') === '1') {
     </div>
     <div id="chat-header-right">
       <span id="sync-state" data-state="idle" role="status" aria-live="polite">未接続</span>
+      <div id="header-tools">
+        <button id="project-btn" class="header-tool-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="project-menu" title="プロジェクトに追加">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>
+          <span id="project-btn-label"></span>
+        </button>
+        <button id="find-btn" class="header-tool-btn" type="button" aria-expanded="false" aria-controls="find-panel" title="セッション内検索・ピン留め" aria-label="セッション内検索・ピン留め">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+          <span id="find-btn-count"></span>
+        </button>
+        <div id="project-menu" class="header-popover" role="menu" aria-label="プロジェクト" hidden></div>
+        <div id="find-panel" class="header-popover" hidden>
+          <input id="find-input" type="search" placeholder="このセッションを検索" aria-label="このセッションを検索" autocomplete="off">
+          <div id="find-results" role="list" aria-live="polite"></div>
+        </div>
+      </div>
       <button id="terminal-toggle-btn" title="Terminal">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;">
           <rect x="2" y="3" width="20" height="18" rx="2" ry="2"></rect>
@@ -292,7 +308,9 @@ if (new URLSearchParams(window.location.search).get('pane') === '1') {
     "pet": "/static/js/pet.js?v={{VERSION}}",
     "terminal": "/static/js/terminal.js?v={{VERSION}}",
     "session-model-picker": "/static/js/session-model-picker.js?v={{VERSION}}",
-    "inspector": "/static/js/inspector.js?v={{VERSION}}"
+    "inspector": "/static/js/inspector.js?v={{VERSION}}",
+    "organizer": "/static/js/organizer.js?v={{VERSION}}",
+    "find-panel": "/static/js/find-panel.js?v={{VERSION}}"
   }
 }
 </script>

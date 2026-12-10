@@ -26,6 +26,7 @@ const synthetic = (name, values) => modules.set(name, new vm.SyntheticModule(Obj
   for (const [key, value] of Object.entries(values)) this.setExport(key, value);
 }, { context }));
 const state = { sessions: [], streamingSessions: new Set(['x']), activeSessionId: null,
+  organizer: { projects: {}, chat_projects: {}, pins: {} },
   dispatch(action) { if (action.type === 'SET_SESSIONS') this.sessions = action.payload; } };
 synthetic('utils', { $: id => document.getElementById(id), escapeHtml: s => String(s) });
 synthetic('store', { state });
@@ -33,6 +34,8 @@ synthetic('api', { api: async (method, path) => { calls.push(path); return { ite
 synthetic('stream', { streamClient: {} });
 synthetic('input', { setLandingLoading() {} });
 synthetic('session-model-picker', { resetSessionModelSelection() {} });
+synthetic('organizer', { sessionKey: s => s.lineage_root_id || s.id,
+  projectOf: key => state.organizer.chat_projects[key] || null });
 const sidebar = new vm.SourceTextModule(await readFile(new URL('../static/js/sidebar.js', import.meta.url), 'utf8'), { context });
 await sidebar.link(name => modules.get(name));
 await sidebar.evaluate();
@@ -57,4 +60,12 @@ assert.equal(rows().at(-1), 'cron');
 store.set('hermes_collapsed_session_groups', JSON.stringify(['today']));
 await renderSessions('today');
 assert.deepEqual(rows(), ['today-late', 'today-early']);
+
+// A project group sits after Pinned and claims its chats by lineage root, also after compression.
+store.set('hermes_collapsed_session_groups', JSON.stringify([]));
+sessions.find(s => s.id === 'yesterday').lineage_root_id = 'yesterday-root';
+state.organizer = { projects: { p1: { name: 'Work' } }, chat_projects: { 'yesterday-root': 'p1', older: 'p1', 'pinned-old': 'p1' }, pins: {} };
+await renderSessions('');
+assert.deepEqual(headers(), ['▾Pinned1', '▾Work2', '▾Today2', '▾Scheduled1']);
+assert.deepEqual(rows(), ['pinned-old', 'yesterday', 'older', 'today-late', 'today-early', 'cron']);
 console.log('session list groups: ok');

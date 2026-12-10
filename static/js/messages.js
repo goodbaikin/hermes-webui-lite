@@ -5,6 +5,7 @@ import { $, escapeHtml, formatMarkdown, applyHighlight } from 'utils';
 import { state } from 'store';
 import { api } from 'api';
 import { renderReasoningDetails, renderEditDetails, renderActivityGroup } from 'stream-ui';
+import { chatKey, pinsOf } from 'organizer';
 
 function extractContentText(content) {
   if (typeof content === "string") return content;
@@ -216,7 +217,7 @@ export async function loadMessages(opts = {}) {
 
     ps.offset = 0;
     ps.total = data.total || 0;
-    ps.hasMore = data.lineage && data.lineage.length === 1 && (data.total || 0) > msgs.length;
+    ps.hasMore = (data.total || 0) > msgs.length;
     ps.isLoading = false;
 
     const session = state.sessions.find(s => s.id === sessionId);
@@ -229,12 +230,13 @@ export async function loadMessages(opts = {}) {
   }
 }
 
+// Resolves true only when older rows were added, so callers can page until a target appears.
 export async function loadOlderMessages() {
-  if (!state.activeSessionId) return;
+  if (!state.activeSessionId) return false;
   const ps = _getPaginationState(state.activeSessionId);
   const sessionId = state.activeSessionId;
   const request = _loadRequest;
-  if (ps.isLoading || !ps.hasMore) return;
+  if (ps.isLoading || !ps.hasMore) return false;
   ps.isLoading = true;
 
   const el = $('chat-messages');
@@ -242,14 +244,15 @@ export async function loadOlderMessages() {
 
   try {
     const nextOffset = ps.offset + 50;
-    const url = "/sessions/" + sessionId + "/messages?limit=50&offset=" + nextOffset + "&order=desc";
+    // Page the merged compression lineage, matching the first page from loadLineageMessages.
+    const url = "/sessions/" + sessionId + "/messages?limit=50&offset=" + nextOffset + "&order=desc&include_lineage=true";
     const data = await api("GET", url);
-    if (request !== _loadRequest || sessionId !== state.activeSessionId) return;
+    if (request !== _loadRequest || sessionId !== state.activeSessionId) return false;
     const msgs = data.items || [];
     if (!msgs.length) {
       ps.hasMore = false;
       ps.isLoading = false;
-      return;
+      return false;
     }
 
     // Reverse to chronological order
@@ -266,11 +269,41 @@ export async function loadOlderMessages() {
 
     ps.offset = nextOffset;
     ps.hasMore = msgs.length === 50;
+    return true;
   } catch (e) {
     console.error("Failed to load older messages:", e);
+    return false;
   } finally {
     ps.isLoading = false;
   }
+}
+
+// Scroll to a stored message, paging older history in until it is rendered.
+export async function jumpToMessage(messageId) {
+  const sessionId = state.activeSessionId;
+  const chat = $("chat-messages");
+  const find = () => chat.querySelector('[data-msg-id="' + CSS.escape(String(messageId)) + '"]');
+  const ps = _getPaginationState(sessionId);
+  let el = find();
+  let reloaded = false;
+  while (!el && sessionId === state.activeSessionId) {
+    if (ps.isLoading) await new Promise(resolve => setTimeout(resolve, 100));
+    else if (!(ps.hasMore && await loadOlderMessages())) {
+      // Rows rendered live carry no id until the history is reloaded; never reload over a live stream.
+      if (reloaded || state.streamingSessions.has(sessionId)) break;
+      reloaded = true;
+      await loadMessages({ sessionId });
+    }
+    el = find();
+  }
+  if (!el) return false;
+  for (let d = el.closest("details"); d; d = d.parentElement?.closest("details")) d.open = true;
+  // Start, not center: a long reply would otherwise open mid-text.
+  el.scrollIntoView({ block: "start" });
+  el.classList.remove("message-flash");
+  void el.offsetWidth;
+  el.classList.add("message-flash");
+  return true;
 }
 
 export function scrollToBottom() {
@@ -402,18 +435,25 @@ export function renderMessage(m) {
         '<path d="M6 7v10"></path><path d="M18 10c0 4-6 3-12 7"></path>' +
         '</svg></button>'
       : '';
+    const pinned = m.id != null && !!pinsOf(chatKey(state.activeSessionId))[m.id];
+    const pinButtonHtml = m.id != null
+      ? '<button class="pin-btn' + (pinned ? ' pinned' : '') + '" title="ピン留め" aria-label="ピン留め" aria-pressed="' + pinned + '"' + idAttr + '>' +
+        '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+        '<path d="M12 17v5"></path><path d="M9 10.8V4h6v6.8l3 3.2v2H6v-2z"></path>' +
+        '</svg></button>'
+      : '';
     actionButtonsHtml = '<div class="message-actions">' +
       '<button class="copy-btn" title="Copy markdown" data-copy-content="">' +
       '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">' +
       '<rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>' +
       '<path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>' +
-      '</svg></button>' + rewindButtonHtml + '</div>';
+      '</svg></button>' + pinButtonHtml + rewindButtonHtml + '</div>';
   }
 
   return (
     '<div class="message-wrap ' +
     cls +
-    '"><div class="message ' +
+    '"' + (m.id != null ? ' data-msg-id="' + escapeHtml(String(m.id)) + '"' : '') + '><div class="message ' +
     cls +
     '">' +
     '<div class="prompt-glyph">' +

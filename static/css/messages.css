@@ -69,6 +69,7 @@
 }
 
 .copy-btn,
+.pin-btn,
 .rewind-btn {
   display: block;
   background: transparent;
@@ -83,11 +84,13 @@
 }
 
 .message-wrap.assistant:hover .copy-btn,
+.message-wrap.assistant:hover .pin-btn,
 .message-wrap.assistant:hover .rewind-btn {
   opacity: 1;
 }
 
 .copy-btn:hover,
+.pin-btn:hover,
 .rewind-btn:hover {
   background: rgba(255,255,255,0.08);
   color: var(--text);
@@ -99,6 +102,7 @@
 
 @media (hover: none) {
   .copy-btn,
+  .pin-btn,
   .rewind-btn {
     opacity: 0.5;
   }

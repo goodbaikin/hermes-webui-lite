@@ -1,0 +1,123 @@
+// ============================================================================
+// ORGANIZER — projects and message pins, stored by the WebUI server
+// ============================================================================
+// Both are keyed by a chat's lineage root id, which survives compression.
+import { $, escapeHtml } from 'utils';
+import { state } from 'store';
+import { api } from 'api';
+
+export const sessionKey = s => s.lineage_root_id || s.id;
+
+export function chatKey(sessionId) {
+  const session = state.sessions.find(s => s.id === sessionId);
+  return session ? sessionKey(session) : sessionId;
+}
+
+export const projectOf = key => state.organizer.chat_projects[key] || null;
+export const pinsOf = key => state.organizer.pins[key] || {};
+
+async function update(method, path, body) {
+  try {
+    state.dispatch({ type: 'SET_ORGANIZER', payload: await api(method, '/webui' + path, body) });
+  } catch (e) {
+    console.error('Organizer update failed:', e);
+  }
+}
+
+export const loadOrganizer = () => update('GET', '/organizer');
+
+const chatPath = key => '/chats/' + encodeURIComponent(key);
+
+export function togglePin(messageId, excerpt) {
+  const key = chatKey(state.activeSessionId);
+  const path = chatPath(key) + '/pins/' + messageId;
+  return pinsOf(key)[messageId] ? update('DELETE', path) : update('PUT', path, { excerpt });
+}
+
+function syncPinButtons() {
+  const pins = pinsOf(chatKey(state.activeSessionId));
+  document.querySelectorAll('#chat-messages .pin-btn').forEach(btn => {
+    const pinned = !!pins[btn.dataset.messageId];
+    btn.classList.toggle('pinned', pinned);
+    btn.setAttribute('aria-pressed', String(pinned));
+  });
+}
+
+function syncProjectButton() {
+  const btn = $('project-btn');
+  if (!btn) return;
+  const project = state.organizer.projects[projectOf(chatKey(state.activeSessionId))];
+  btn.classList.toggle('active', !!project);
+  $('project-btn-label').textContent = project ? project.name : '';
+  btn.title = project ? 'プロジェクト: ' + project.name : 'プロジェクトに追加';
+}
+
+function renderProjectMenu(menu) {
+  const current = projectOf(chatKey(state.activeSessionId));
+  const projects = Object.entries(state.organizer.projects)
+    .sort((a, b) => a[1].name.localeCompare(b[1].name, 'ja'));
+  const item = (action, label, id, active) =>
+    '<button type="button" role="menuitemradio" class="popover-item' + (active ? ' active' : '') +
+    '" data-action="' + action + '" data-id="' + escapeHtml(id || '') + '" aria-checked="' + !!active + '">' +
+    '<span class="popover-check" aria-hidden="true">✓</span><span>' + label + '</span></button>';
+  menu.innerHTML = item('assign', 'プロジェクトなし', '', !current) +
+    projects.map(([id, p]) => item('assign', escapeHtml(p.name), id, id === current)).join('') +
+    '<div class="popover-sep" role="separator"></div>' +
+    item('create', '新しいプロジェクト…') +
+    (current ? item('rename', 'プロジェクト名を変更…') + item('delete', 'このプロジェクトを削除…') : '');
+}
+
+async function onProjectMenu(action, id) {
+  const key = chatKey(state.activeSessionId);
+  const current = projectOf(key);
+  const name = current ? state.organizer.projects[current].name : '';
+  if (action === 'assign') return update('PUT', chatPath(key) + '/project', { project_id: id || null });
+  if (action === 'create') {
+    const input = prompt('新しいプロジェクトの名前（このセッションを追加します）', '');
+    if (input && input.trim()) return update('POST', '/projects', { name: input.trim(), chat_id: key });
+  }
+  if (action === 'rename') {
+    const input = prompt('プロジェクト名', name);
+    if (input && input.trim() && input.trim() !== name) {
+      return update('PATCH', '/projects/' + current, { name: input.trim() });
+    }
+  }
+  if (action === 'delete' && confirm('プロジェクト「' + name + '」を削除しますか？\nセッションは削除されません。')) {
+    return update('DELETE', '/projects/' + current);
+  }
+}
+
+export function initOrganizer() {
+  const btn = $('project-btn');
+  const menu = $('project-menu');
+  const close = () => { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); };
+  btn.addEventListener('click', () => {
+    if (!menu.hidden) return close();
+    renderProjectMenu(menu);
+    menu.hidden = false;
+    btn.setAttribute('aria-expanded', 'true');
+    menu.querySelector('.popover-item')?.focus();
+  });
+  menu.addEventListener('click', e => {
+    const item = e.target.closest('.popover-item');
+    if (!item) return;
+    close();
+    onProjectMenu(item.dataset.action, item.dataset.id);
+  });
+  document.addEventListener('click', e => {
+    if (!menu.hidden && !menu.contains(e.target) && !btn.contains(e.target)) close();
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !menu.hidden) { close(); btn.focus(); } });
+
+  state.subscribe((prev, next) => {
+    if (prev.organizer !== next.organizer || prev.activeSessionId !== next.activeSessionId ||
+        prev.sessions !== next.sessions) {
+      syncProjectButton();
+      syncPinButtons();
+    }
+    if (prev.activeSessionId !== next.activeSessionId) close();
+  });
+  // Another device or split pane may have changed the organizer meanwhile.
+  window.addEventListener('focus', loadOrganizer);
+  loadOrganizer();
+}

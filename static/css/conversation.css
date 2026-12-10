@@ -74,7 +74,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible {
 .message .content th, .message .content td { padding: 8px 12px; border: 1px solid var(--border); text-align: left; min-width: 90px; }
 .message .content img { max-width: 100%; height: auto; border-radius: 10px; }
 .message-actions { gap: 6px; margin-top: 12px; }
-.copy-btn, .rewind-btn { padding: 9px; border-radius: 8px; }
+.copy-btn, .pin-btn, .rewind-btn { padding: 9px; border-radius: 8px; }
 .message-wrap.assistant:focus-within .message-actions button { opacity: 1; }
 .message .content .activity-group { padding: 0; margin: 8px 0 18px; border: 1px solid var(--border); border-radius: 12px; background: color-mix(in srgb, var(--surface) 65%, transparent); }
 .message .content .activity-group > summary { display: flex; align-items: center; gap: 10px; padding: 11px 14px; color: var(--muted); font: 12px/1.5 var(--font-reading); list-style: none; }
@@ -192,7 +192,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible {
   #scroll-latest { right: 18px; }
 }
 @media (hover: none) {
-  .copy-btn, .rewind-btn { opacity: 0.7; min-width: 40px; min-height: 40px; }
+  .copy-btn, .pin-btn, .rewind-btn { opacity: 0.7; min-width: 40px; min-height: 40px; }
   #chat-header button, #upload-btn, #send-btn { min-width: 44px; min-height: 44px; }
 }
 .settings-theme-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
@@ -302,7 +302,7 @@ body.theme-light .new-chat-icon { color: #fff; }
 .message .content pre { border: 1px solid var(--hairline); }
 .message .content :not(pre) > code { border: 1px solid var(--hairline); }
 .message .content .activity-group { border-color: var(--hairline); background: color-mix(in srgb, var(--surface) 45%, transparent); }
-.copy-btn:hover, .rewind-btn:hover { background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--text); }
+.copy-btn:hover, .pin-btn:hover, .rewind-btn:hover { background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--text); }
 
 #input-box, #landing-view .landing-input-box {
   border-color: var(--hairline);

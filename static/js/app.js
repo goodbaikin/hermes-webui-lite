@@ -22,6 +22,8 @@ import { initPet } from 'pet';
 import { initSubagents } from 'subagents';
 import { initNodes } from 'nodes';
 import { initConversationUI } from 'conversation-ui';
+import { initOrganizer, togglePin } from 'organizer';
+import { initFindPanel } from 'find-panel';
 
 // ============================================================================
 // SERVER-CLIENT SYNC — WebSocket invalidation plus periodic fallback snapshots.
@@ -159,7 +161,7 @@ state.subscribe((oldState, newState, action) => {
   }
 
   // Update session list when sessions change
-  if (oldState.sessions !== newState.sessions) {
+  if (oldState.sessions !== newState.sessions || oldState.organizer !== newState.organizer) {
     renderSessions($('sidebar-search').value);
   }
 
@@ -409,6 +411,8 @@ document.addEventListener('DOMContentLoaded', async function() {
     initNodes();
     initSidebarResize();
     initConversationUI();
+    initOrganizer();
+    initFindPanel();
     // Initialize connection manager
     if (typeof connection !== 'undefined' && connection.init) {
       connection.init();
@@ -652,6 +656,12 @@ document.addEventListener('DOMContentLoaded', async function() {
 
       // Message action delegation — safe, no inline JS
       chatMessages.addEventListener('click', async function(e) {
+        const pinBtn = e.target.closest('.pin-btn');
+        if (pinBtn) {
+          const text = pinBtn.closest('.message-wrap')?.querySelector('.text-accumulator')?.textContent || '';
+          togglePin(pinBtn.dataset.messageId, text.slice(0, 400));
+          return;
+        }
         const rewindBtn = e.target.closest('.rewind-btn');
         if (rewindBtn) {
           const fork = rewindBtn.classList.contains('fork-btn');
