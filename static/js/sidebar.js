@@ -536,7 +536,9 @@ export async function renderSessions(filterText) {
     return;
   }
 
-  const running = new Set([...state.streamingSessions, ..._serverStreaming]);
+  // The client set keeps chats this browser merely detached from; only the open one is current.
+  const running = new Set(_serverStreaming);
+  if (state.streamingSessions.has(state.activeSessionId)) running.add(state.activeSessionId);
   const seen = _syncSeen(state.sessions || []);
 
   const pinned = _getPinnedSessions();
