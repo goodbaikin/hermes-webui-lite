@@ -269,14 +269,12 @@ export function restartStream(sessionId, msgId, partialText, sinceOffset) {
         const msgWrap = document.getElementById(msgId);
         if (msgWrap) msgWrap.removeAttribute('data-streaming');
       }
-      document.querySelectorAll('.session-streaming').forEach(el => el.remove());
       storage.clearStreamingState();
       document.dispatchEvent(new CustomEvent('sessions-need-refresh'));
     },
     onError: function(err) {
       textRenderer.flush();
       state.dispatch({ type: 'STREAMING_END', payload: { sessionId } });
-      document.querySelectorAll('.session-streaming').forEach(el => el.remove());
       resetToolHud();
       const contentEl = document.getElementById(contentElId);
       if (contentEl) {

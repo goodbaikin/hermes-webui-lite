@@ -128,7 +128,6 @@ export function abortStreaming() {
     const typing = lastAssistant.querySelector('.typing-indicator');
     if (typing) typing.style.display = 'none';
   }
-  document.querySelectorAll('.session-streaming').forEach(el => el.remove());
   resetToolHud();
   // Notify app to refresh sessions
   document.dispatchEvent(new CustomEvent('sessions-need-refresh'));
@@ -276,7 +275,6 @@ function makeStreamCallbacks(chatEl, contentElId, msgId, sessionId) {
         const msgWrap = document.getElementById(msgId);
         if (msgWrap) msgWrap.removeAttribute('data-streaming');
       }
-      document.querySelectorAll('.session-streaming').forEach(el => el.remove());
       if (typeof storage !== 'undefined') storage.clearStreamingState();
       // Notify app to refresh sessions
       document.dispatchEvent(new CustomEvent('sessions-need-refresh'));
@@ -287,7 +285,6 @@ function makeStreamCallbacks(chatEl, contentElId, msgId, sessionId) {
       textRenderer.flush();
       state.dispatch({ type: 'STREAMING_END', payload: { sessionId: sessionId } });
       document.dispatchEvent(new CustomEvent('stream-finished'));
-      document.querySelectorAll('.session-streaming').forEach(el => el.remove());
       if (typeof storage !== 'undefined') storage.clearStreamingState();
       resetToolHud();
       // Notify app to refresh sessions

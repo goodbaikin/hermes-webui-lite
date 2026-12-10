@@ -12,6 +12,8 @@ import { sessionKey, projectOf } from 'organizer';
 const LS_KEY_PINNED = 'hermes_pinned_sessions';
 const LS_KEY_PROFILE_FILTER = 'hermes_profile_filter';
 const LS_KEY_COLLAPSED_GROUPS = 'hermes_collapsed_session_groups';
+// Per chat, the last_active the user has seen; newer activity elsewhere is unread.
+const LS_KEY_SEEN = 'hermes_session_seen';
 // API 0.13.0 returns sessions by start time, so fetch a wider window and sort
 // by last activity on the client.
 const SESSION_LIST_LIMIT = 200;
@@ -76,6 +78,26 @@ function _toggleGroup(key) {
   if (idx !== -1) collapsed.splice(idx, 1);
   else collapsed.push(key);
   try { localStorage.setItem(LS_KEY_COLLAPSED_GROUPS, JSON.stringify(collapsed)); } catch (e) {}
+}
+
+// Absent map = first run: treat every existing chat as read.
+function _syncSeen(sessions) {
+  let seen = null;
+  try { seen = JSON.parse(localStorage.getItem(LS_KEY_SEEN)); } catch (e) {}
+  let changed = !seen || typeof seen !== 'object';
+  if (changed) {
+    seen = {};
+    sessions.forEach(s => { seen[s.id] = s.last_active || 0; });
+  }
+  const active = sessions.find(s => s.id === state.activeSessionId);
+  if (active && (seen[active.id] ?? -1) < (active.last_active || 0)) {
+    seen[active.id] = active.last_active || 0;
+    changed = true;
+  }
+  if (changed && sessions.length) {
+    try { localStorage.setItem(LS_KEY_SEEN, JSON.stringify(seen)); } catch (e) {}
+  }
+  return seen;
 }
 
 function _lastActiveMs(s) {
@@ -356,8 +378,137 @@ export async function loadSessions() {
     state.dispatch({ type: 'SET_SESSIONS', payload: data.items || [] });
   } catch (e) {
     console.error('Failed to load sessions:', e);
-    state.dispatch({ type: 'SET_SESSIONS', payload: [] });
+    // A failed background refresh keeps the list it already has.
+    if (!state.sessions.length) state.dispatch({ type: 'SET_SESSIONS', payload: [] });
   }
+}
+
+// Runs started from any browser, pushed by the WebUI server on start and end.
+let _serverStreaming = new Set();
+const _rerender = () => renderSessions($('sidebar-search')?.value || '');
+
+export function initSessionStatus() {
+  if (window.self !== window.top) return;  // The split pane shares the top window's sidebar.
+  let socket = null, retry = null, backoff = 1000;
+  const connect = () => {
+    clearTimeout(retry);
+    if (socket || document.hidden) return;
+    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const ws = socket = new WebSocket(proto + '//' + location.host + '/ws/sessions');
+    ws.onmessage = (event) => {
+      backoff = 1000;
+      let next;
+      try { next = new Set(JSON.parse(event.data).streaming || []); } catch (e) { return; }
+      const finished = [..._serverStreaming].some(id => !next.has(id));
+      _serverStreaming = next;
+      // A finished run moved last_active: refetch so it can turn unread.
+      if (finished) loadSessions(); else _rerender();
+    };
+    ws.onclose = () => {
+      if (socket !== ws) return;
+      socket = null;
+      if (!document.hidden) retry = setTimeout(connect, backoff);
+      backoff = Math.min(backoff * 2, 30000);
+    };
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { const ws = socket; socket = null; ws?.close(); return; }
+    connect();
+    loadSessions();
+  });
+  // Chats from other surfaces (cron, messaging) only show up in the list itself.
+  setInterval(() => { if (!document.hidden) loadSessions(); }, 60000);
+  window.addEventListener('storage', (e) => {
+    if (e.key === LS_KEY_SEEN || e.key === LS_KEY_PINNED) _rerender();
+  });
+  connect();
+}
+
+export async function setSessionTitle(id, title) {
+  try {
+    const data = await api('PATCH', '/sessions/' + encodeURIComponent(id), { title });
+    const saved = data?.session?.title || title;
+    state.dispatch({ type: 'SET_SESSIONS', payload: state.sessions.map(s => s.id === id ? { ...s, title: saved } : s) });
+  } catch (err) {
+    let reason = err.message;
+    try { reason = JSON.parse(err.message).error || reason; } catch (_) {}
+    alert('名前を変更できませんでした: ' + reason);
+  }
+}
+
+let _menuSid = null;
+
+function _closeMenu() {
+  const menu = $('session-menu');
+  if (!menu || menu.hidden) return;
+  menu.hidden = true;
+  _menuSid = null;
+  document.querySelectorAll('.session-menu-btn[aria-expanded="true"]').forEach(b => b.setAttribute('aria-expanded', 'false'));
+}
+
+function _onMenu(action, sid) {
+  const session = state.sessions.find(s => s.id === sid);
+  if (!session) return;
+  if (action === 'rename') {
+    const title = prompt('チャットの名前', session.title || '')?.trim();
+    if (title && title !== session.title) setSessionTitle(sid, title);
+  } else if (action === 'pin') {
+    _togglePin(sid);
+    _rerender();
+  } else if (action === 'delete') {
+    deleteSession(sid);
+  }
+}
+
+function _menuElement() {
+  let menu = $('session-menu');
+  if (menu) return menu;
+  menu = document.createElement('div');
+  menu.id = 'session-menu';
+  menu.className = 'header-popover';
+  menu.setAttribute('role', 'menu');
+  menu.setAttribute('aria-label', 'チャットの操作');
+  menu.hidden = true;
+  document.body.appendChild(menu);
+  menu.addEventListener('click', (e) => {
+    const item = e.target.closest('.popover-item');
+    if (!item) return;
+    const sid = _menuSid;
+    _closeMenu();
+    _onMenu(item.dataset.action, sid);
+  });
+  document.addEventListener('click', (e) => {
+    if (!menu.contains(e.target) && !e.target.closest('.session-menu-btn')) _closeMenu();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || menu.hidden) return;
+    const sid = _menuSid;
+    _closeMenu();
+    document.querySelector('.session-menu-btn[data-sid="' + CSS.escape(sid) + '"]')?.focus();
+  });
+  $('session-list')?.addEventListener('scroll', _closeMenu, { passive: true });
+  window.addEventListener('resize', _closeMenu);
+  return menu;
+}
+
+function _openMenu(btn) {
+  const sid = btn.dataset.sid;
+  const menu = _menuElement();
+  if (!menu.hidden && _menuSid === sid) return _closeMenu();
+  _closeMenu();
+  _menuSid = sid;
+  const item = (action, label, cls = '') =>
+    '<button type="button" class="popover-item ' + cls + '" role="menuitem" data-action="' + action + '"><span>' + label + '</span></button>';
+  menu.innerHTML = item('rename', '名前を変更') +
+    item('pin', _isPinned(sid) ? 'ピン留めを外す' : 'ピン留め') +
+    '<div class="popover-sep"></div>' + item('delete', '削除', 'danger');
+  menu.hidden = false;
+  const r = btn.getBoundingClientRect();
+  const w = menu.offsetWidth, h = menu.offsetHeight;
+  menu.style.left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8)) + 'px';
+  menu.style.top = (r.bottom + 4 + h > window.innerHeight - 8 ? Math.max(8, r.top - 4 - h) : r.bottom + 4) + 'px';
+  btn.setAttribute('aria-expanded', 'true');
+  menu.querySelector('.popover-item').focus();
 }
 
 export async function renderSessions(filterText) {
@@ -385,15 +536,8 @@ export async function renderSessions(filterText) {
     return;
   }
 
-  // Use store.streamingSessions as the primary source of truth for streaming state
-  // Fall back to server-side /streaming-sessions only if store is empty (e.g. on first load)
-  let streamingSessions = Array.from(state.streamingSessions);
-  if (streamingSessions.length === 0) {
-    try {
-      const data = await api('GET', '/streaming-sessions');
-      streamingSessions = data.streaming_sessions || [];
-    } catch (e) {}
-  }
+  const running = new Set([...state.streamingSessions, ..._serverStreaming]);
+  const seen = _syncSeen(state.sessions || []);
 
   const pinned = _getPinnedSessions();
   const pinnedSet = new Set(pinned);
@@ -420,19 +564,21 @@ export async function renderSessions(filterText) {
 
   const renderItem = (s) => {
     const sid = s.id || '';
-    const isStreamingHere = streamingSessions.indexOf(sid) !== -1;
-    const activeClass = sid === state.activeSessionId ? 'active' : '';
-    const pinnedClass = _isPinned(sid) ? 'pinned' : '';
+    const isActive = sid === state.activeSessionId;
+    const status = running.has(sid) ? 'running'
+      : !isActive && (s.last_active || 0) > (seen[sid] ?? -1) ? 'unread' : '';
+    const statusLabel = { running: '実行中', unread: '未読' }[status];
     const title = escapeHtml(s.title || 'New chat');
-    return '<div class="session-item ' + activeClass + ' ' + pinnedClass + '" data-sid="' + sid + '">' +
+    return '<div class="session-item ' + (isActive ? 'active' : '') + ' ' + status + '" data-sid="' + sid + '">' +
       '<div class="session-item-left">' +
-        '<span class="session-pin" data-sid="' + sid + '" title="Pin/Unpin">' + (_isPinned(sid) ? '&#9733;' : '&#9734;') + '</span>' +
+        '<span class="session-status"' + (status ? ' data-status="' + status + '" title="' + statusLabel + '" role="img" aria-label="' + statusLabel + '"' : '') + '></span>' +
         '<span class="session-title">' + title + '</span>' +
       '</div>' +
       '<div class="session-item-right">' +
-        (isStreamingHere ? '<span class="session-streaming" title="Streaming...">...</span>' : '') +
         '<span class="session-time">' + _formatSessionTime(_lastActiveMs(s), todayStart) + '</span>' +
-        '<span class="session-delete" data-sid="' + sid + '" title="Delete" aria-label="Delete">&times;</span>' +
+        '<button type="button" class="session-menu-btn" data-sid="' + sid + '" title="チャットの操作" aria-label="チャットの操作" aria-haspopup="menu" aria-expanded="' + (_menuSid === sid) + '">' +
+          '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><circle cx="19" cy="12" r="1.8"></circle></svg>' +
+        '</button>' +
       '</div>' +
     '</div>';
   };
@@ -462,24 +608,14 @@ export async function renderSessions(filterText) {
 
     el.querySelectorAll('.session-item').forEach(item => {
       item.addEventListener('click', function(e) {
-        if (e.target.closest('.session-delete') || e.target.closest('.session-pin')) return;
+        if (e.target.closest('.session-menu-btn')) return;
         selectSession(this.dataset.sid);
       });
     });
-    el.querySelectorAll('.session-delete').forEach(btn => {
+    el.querySelectorAll('.session-menu-btn').forEach(btn => {
       btn.addEventListener('click', function(e) {
         e.stopPropagation();
-        deleteSession(this.dataset.sid);
-      });
-    });
-    el.querySelectorAll('.session-pin').forEach(btn => {
-      btn.addEventListener('click', function(e) {
-        e.stopPropagation();
-        const sid = this.dataset.sid;
-        const nowPinned = _togglePin(sid);
-        this.innerHTML = nowPinned ? '&#9733;' : '&#9734;';
-        this.closest('.session-item').classList.toggle('pinned', nowPinned);
-        renderSessions($('sidebar-search').value);
+        _openMenu(this);
       });
     });
   } catch (e) {

@@ -67,13 +67,38 @@ _MAX_SSE_BUFFER_SIZE = 100  # In-memory cache: only recent events for fast path
 _streaming_states = {}
 _sse_event_buffers = {}
 _session_watchers = {}
+_list_watchers = set()
 
 
 def _notify_session_changed(session_id):
     # Coalesce invalidations, not transcript content. The HTTP snapshot is truth.
-    for queue in _session_watchers.get(session_id, ()):
+    for queue in (*_session_watchers.get(session_id, ()), *_list_watchers):
         if queue.empty():
             queue.put_nowait(None)
+
+
+async def websocket_sessions_status(request):
+    """Push the running-session set to sidebars whenever a run starts or ends."""
+    ws = web.WebSocketResponse(heartbeat=20)
+    await ws.prepare(request)
+    queue = asyncio.Queue(maxsize=1)
+    _list_watchers.add(queue)
+    queue.put_nowait(None)
+
+    async def publish():
+        while not ws.closed:
+            await queue.get()
+            await ws.send_json({'streaming': _get_all_streaming_sessions()})
+
+    task = asyncio.create_task(publish())
+    try:
+        async for _ in ws:
+            pass
+    finally:
+        _list_watchers.discard(queue)
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+    return ws
 
 
 async def websocket_session_sync(request):
@@ -1660,6 +1685,7 @@ def create_app():
     application.router.add_patch("/api/{path:.*}", proxy)
     application.router.add_delete("/api/{path:.*}", proxy)
     application.router.add_get("/ws/sync/{session_id}", websocket_session_sync)
+    application.router.add_get("/ws/sessions", websocket_sessions_status)
     application.router.add_get("/ws/stream/{session_id}", websocket_stream)
     application.router.add_get("/ws", websocket_proxy)
     application.router.add_get("/ws/terminal/{session_id}", terminal_websocket)

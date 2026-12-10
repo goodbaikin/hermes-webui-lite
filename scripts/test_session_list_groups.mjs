@@ -30,7 +30,7 @@ const state = { sessions: [], streamingSessions: new Set(['x']), activeSessionId
   dispatch(action) { if (action.type === 'SET_SESSIONS') this.sessions = action.payload; } };
 synthetic('utils', { $: id => document.getElementById(id), escapeHtml: s => String(s) });
 synthetic('store', { state });
-synthetic('api', { api: async (method, path) => { calls.push(path); return { items: sessions }; } });
+synthetic('api', { api: async (method, path, body) => { calls.push(method === 'GET' ? path : method + ' ' + path + (body ? ' ' + JSON.stringify(body) : '')); return { items: sessions }; } });
 synthetic('stream', { streamClient: {} });
 synthetic('input', { setLandingLoading() {} });
 synthetic('session-model-picker', { resetSessionModelSelection() {} });
@@ -68,4 +68,46 @@ state.organizer = { projects: { p1: { name: 'Work' } }, chat_projects: { 'yester
 await renderSessions('');
 assert.deepEqual(headers(), ['▾Pinned1', '▾Work2', '▾Today2', '▾Scheduled1']);
 assert.deepEqual(rows(), ['pinned-old', 'yesterday', 'older', 'today-late', 'today-early', 'cron']);
+
+// Status dots: first run treats every chat as read; later activity elsewhere is unread.
+state.organizer = { projects: {}, chat_projects: {}, pins: {} };
+state.streamingSessions = new Set();
+assert.equal(list.querySelectorAll('.session-status[data-status]').length, 0, 'baseline is read');
+const seen = JSON.parse(store.get('hermes_session_seen'));
+assert.equal(seen['today-late'], today + 7200);
+sessions.find(s => s.id === 'today-late').last_active = today + 7300;
+sessions.push({ id: 'fresh', title: 'Fresh', source: 'telegram', started_at: today + 7400, last_active: today + 7400 });
+state.streamingSessions = new Set(['today-early']);
+await loadSessions(); await renderSessions('');
+const statusOf = sid => list.querySelector('[data-sid="' + sid + '"] .session-status').dataset.status;
+assert.equal(statusOf('today-late'), 'unread');
+assert.equal(statusOf('fresh'), 'unread', 'a chat never seen is unread');
+assert.equal(statusOf('today-early'), 'running');
+assert.equal(statusOf('yesterday'), undefined);
+state.activeSessionId = 'today-late';
+await renderSessions('');
+assert.equal(statusOf('today-late'), undefined, 'the open chat is read');
+assert.equal(JSON.parse(store.get('hermes_session_seen'))['today-late'], today + 7300);
+
+// Row actions live in one ⋯ menu: rename, pin, delete.
+assert.equal(list.querySelectorAll('.session-pin, .session-delete').length, 0);
+const openMenu = sid => list.querySelector('.session-menu-btn[data-sid="' + sid + '"]').dispatchEvent(new window.Event('click'));
+const menuItems = () => [...document.querySelectorAll('#session-menu .popover-item')].map(b => b.textContent);
+openMenu('fresh');
+assert.deepEqual(menuItems(), ['名前を変更', 'ピン留め', '削除']);
+context.prompt = (message, value) => { context.prompted = [message, value]; return ' Renamed '; };
+document.querySelector('#session-menu [data-action="rename"]').dispatchEvent(new window.Event('click', { bubbles: true }));
+await new Promise(resolve => setImmediate(resolve));
+assert.deepEqual(context.prompted, ['チャットの名前', 'Fresh']);
+assert.deepEqual(calls.at(-1), 'PATCH /sessions/fresh {"title":"Renamed"}');
+assert(document.getElementById('session-menu').hidden, 'menu closes after a pick');
+openMenu('fresh');
+document.querySelector('#session-menu [data-action="pin"]').dispatchEvent(new window.Event('click', { bubbles: true }));
+assert.deepEqual(JSON.parse(store.get('hermes_pinned_sessions')), ['fresh', 'pinned-old']);
+openMenu('fresh');
+assert.deepEqual(menuItems(), ['名前を変更', 'ピン留めを外す', '削除']);
+context.confirm = () => true;
+document.querySelector('#session-menu [data-action="delete"]').dispatchEvent(new window.Event('click', { bubbles: true }));
+await new Promise(resolve => setImmediate(resolve));
+assert(calls.includes('DELETE /sessions/fresh'));
 console.log('session list groups: ok');

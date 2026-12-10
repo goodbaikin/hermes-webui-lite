@@ -96,6 +96,19 @@ class SyncTests(unittest.IsolatedAsyncioTestCase):
                 await reconnect.receive_json(timeout=1)  # Baseline notification after missed changes.
         self.assertFalse(server_module._session_watchers)
 
+    async def test_sidebar_status_pushes_running_set(self):
+        spec = importlib.util.spec_from_file_location('webui_status_server', ROOT / 'server.py')
+        server_module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(server_module)
+        async with TestServer(server_module.create_app()) as server, ClientSession() as client:
+            async with client.ws_connect(server.make_url('/ws/sessions')) as ws:
+                self.assertEqual((await ws.receive_json(timeout=1))['streaming'], [])
+                server_module._set_streaming_state('run-a', is_streaming=True, user_message='hi')
+                self.assertEqual((await ws.receive_json(timeout=1))['streaming'], ['run-a'])
+                server_module._clear_streaming_state('run-a')
+                self.assertEqual((await ws.receive_json(timeout=1))['streaming'], [])
+        self.assertFalse(server_module._list_watchers)
+
 
 if __name__ == '__main__':
     unittest.main()

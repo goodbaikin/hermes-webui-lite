@@ -46,7 +46,6 @@ button:focus-visible, summary:focus-visible, input:focus-visible {
 .session-item { min-height: 44px; padding: 10px 12px; margin-bottom: 4px; border-radius: 10px; }
 .session-item.active { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .session-title { line-height: 1.4; }
-.session-pin, .session-delete { min-width: 24px; min-height: 28px; display: inline-flex; align-items: center; justify-content: center; }
 #chat-messages { min-height: 0; overscroll-behavior-y: contain; scrollbar-width: thin; padding: 20px 0 12px; overflow-anchor: none; }
 .message { max-width: var(--conversation-width); padding: 16px 28px; gap: 14px; font: 16px/1.75 var(--font-reading); }
 .message .content { white-space: normal; overflow-wrap: anywhere; }
@@ -283,14 +282,6 @@ body.theme-light .new-chat-icon { color: #fff; }
 .session-item.active { background: color-mix(in srgb, var(--accent) 13%, transparent); }
 .session-item.active .session-title { color: var(--text); font-weight: 500; }
 .session-title { color: color-mix(in srgb, var(--text) 85%, var(--muted)); }
-.session-pin { font-size: 13px; min-width: 20px; }
-.session-delete { font: 16px/1 var(--font-reading); width: 22px; border-radius: 6px; }
-.session-delete:hover { color: var(--status-bad); background: color-mix(in srgb, var(--status-bad) 12%, transparent); }
-@media (hover: hover) {
-  .session-pin, .session-delete { min-height: 22px; }
-  .session-item:not(.pinned) .session-pin, .session-delete { opacity: 0; transition: opacity 120ms ease; }
-  .session-item:hover .session-pin, .session-item:hover .session-delete { opacity: 0.8; }
-}
 #sidebar-footer { border-top-color: var(--hairline); }
 
 #chat-header { border-bottom-color: var(--hairline); }
@@ -369,3 +360,21 @@ body.theme-light .new-chat-icon { color: #fff; }
 .activity-group .tool-card.completed .tool-icon { color: var(--status-good); }
 @keyframes dotPulse { 50% { opacity: 0.35; } }
 .message.user .content { padding: 10px 15px; border: 0; border-radius: 14px 14px 4px 14px; background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
+
+/* Session rows: a status dot leads (ring = running, solid = unread), one ⋯ menu trails. */
+.session-status { width: 7px; height: 7px; flex-shrink: 0; margin: 0 5px 0 1px; border-radius: 50%; }
+.session-status[data-status="unread"] { background: var(--accent); }
+.session-status[data-status="running"] { box-shadow: inset 0 0 0 1.5px var(--accent); animation: dotPulse 1.2s ease-in-out infinite; }
+.session-item.unread .session-title { color: var(--text); font-weight: 600; }
+.session-menu-btn {
+  display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; margin: -4px -4px -4px 0;
+  padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer;
+}
+.session-menu-btn:hover, .session-menu-btn[aria-expanded="true"] { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); }
+@media (hover: hover) {
+  .session-menu-btn { opacity: 0; transition: opacity 120ms ease; }
+  .session-item:hover .session-menu-btn, .session-menu-btn:focus-visible, .session-menu-btn[aria-expanded="true"] { opacity: 1; }
+}
+@media (hover: none) { .session-menu-btn { width: 36px; height: 36px; margin: -8px -6px -8px 0; } }
+#session-menu { position: fixed; top: 0; left: 0; right: auto; z-index: 300; width: 196px; }
+#session-menu .popover-item.danger { color: var(--status-bad); }
