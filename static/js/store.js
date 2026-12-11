@@ -3,7 +3,7 @@
 // ============================================================================
 const _internalState = {
   sessions: [],
-  organizer: { projects: {}, chat_projects: {}, pins: {} },
+  organizer: { projects: {}, chat_projects: {}, pins: {}, pinned_chats: [] },
   activeSessionId: null,
   streamingSessions: new Set(), // session IDs that are currently streaming — single source of truth
   sidebarOpen: false,

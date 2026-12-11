@@ -22,7 +22,7 @@ import { initPet } from 'pet';
 import { initSubagents } from 'subagents';
 import { initNodes } from 'nodes';
 import { initConversationUI } from 'conversation-ui';
-import { initOrganizer, togglePin } from 'organizer';
+import { initOrganizer, togglePin, chatKey, sessionKey, projectOf, setChatProject, migrateLocalChatPins } from 'organizer';
 import { initFindPanel } from 'find-panel';
 
 // ============================================================================
@@ -422,7 +422,8 @@ document.addEventListener('DOMContentLoaded', async function() {
     // Initialize in sequence to avoid browser connection pool exhaustion
     // (Browser limits concurrent connections to same origin to 6)
     await loadSessions();
-    
+    migrateLocalChatPins();
+
     const forceLanding = document.body.classList.contains('split-pane-mode') &&
       new URLSearchParams(location.search).get('landing') === '1';
     const lastSessionId = forceLanding
@@ -663,6 +664,9 @@ document.addEventListener('DOMContentLoaded', async function() {
             if (fork) {
               const data = await api('POST', '/sessions/' + sessionId + '/fork', body);
               if (data?.session?.id) {
+                // A branch stays in its parent's project.
+                const project = projectOf(chatKey(sessionId));
+                if (project) await setChatProject(sessionKey(data.session), project);
                 await loadSessions();
                 if (forkTitle.trim()) await setSessionTitle(data.session.id, forkTitle.trim());
                 await selectSession(data.session.id);

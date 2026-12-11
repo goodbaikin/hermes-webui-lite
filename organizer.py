@@ -1,6 +1,6 @@
-"""Projects and message pins, kept by the WebUI in one JSON file.
+"""Projects, pinned chats and message pins, kept by the WebUI in one JSON file.
 
-Both are keyed by a chat's lineage root id, which survives compression. A project only
+All are keyed by a chat's lineage root id, which survives compression. A project only
 groups chats: deleting it drops the grouping and never touches a session. A pin marks one
 message id inside a chat and keeps a short excerpt so the list renders without the history.
 Handlers run on one event loop and never await between load and save, so no lock is needed.
@@ -24,7 +24,7 @@ def _load():
     except FileNotFoundError:
         data = {}
     return {"projects": data.get("projects", {}), "chat_projects": data.get("chat_projects", {}),
-            "pins": data.get("pins", {})}
+            "pins": data.get("pins", {}), "pinned_chats": data.get("pinned_chats", [])}
 
 
 def _save(data):
@@ -113,6 +113,27 @@ async def unpin_message(request):
     return _save(data)
 
 
+async def pin_chat(request):
+    """Pin a chat to the top of the sidebar; the newest pin comes first."""
+    data, chat_id = _load(), request.match_info["chat_id"]
+    data["pinned_chats"] = [chat_id] + [c for c in data["pinned_chats"] if c != chat_id]
+    return _save(data)
+
+
+async def unpin_chat(request):
+    data, chat_id = _load(), request.match_info["chat_id"]
+    data["pinned_chats"] = [c for c in data["pinned_chats"] if c != chat_id]
+    return _save(data)
+
+
+async def merge_pinned_chats(request):
+    """Append pins a browser kept locally before pins moved here, keeping their order."""
+    data, body = _load(), await _body(request)
+    ids = [str(c) for c in body.get("chat_ids") or [] if c]
+    data["pinned_chats"] += [c for c in dict.fromkeys(ids) if c not in data["pinned_chats"]]
+    return _save(data)
+
+
 def add_routes(router):
     """Register before the /api catch-all proxy, which would otherwise forward these."""
     router.add_get("/api/webui/organizer", get_organizer)
@@ -120,5 +141,8 @@ def add_routes(router):
     router.add_patch("/api/webui/projects/{project_id}", rename_project)
     router.add_delete("/api/webui/projects/{project_id}", delete_project)
     router.add_put("/api/webui/chats/{chat_id}/project", set_chat_project)
+    router.add_put("/api/webui/chats/{chat_id}/pin", pin_chat)
+    router.add_delete("/api/webui/chats/{chat_id}/pin", unpin_chat)
+    router.add_post("/api/webui/pinned-chats", merge_pinned_chats)
     router.add_put(r"/api/webui/chats/{chat_id}/pins/{message_id:\d+}", pin_message)
     router.add_delete(r"/api/webui/chats/{chat_id}/pins/{message_id:\d+}", unpin_message)

@@ -163,6 +163,11 @@ if (new URLSearchParams(window.location.search).get('pane') === '1') {
           <span aria-hidden="true">@</span><span class="pp-trigger-label">default</span>
         </button>
         <div id="landing-profile-picker-dropdown"></div>
+        <button id="landing-project-trigger" class="status-runtime-chip" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="landing-project-menu" title="このチャットのプロジェクト">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>
+          <span id="landing-project-label">プロジェクトなし</span>
+        </button>
+        <div id="landing-project-menu" class="header-popover" role="menu" aria-label="プロジェクト" hidden></div>
         <span class="sep">│</span>
         <button id="landing-session-model-picker-trigger" class="status-runtime-chip" title="Model for this new session">
           <span class="smp-trigger-label model-name">Global model</span>

@@ -6,7 +6,7 @@ import vm from 'node:vm';
 const { parseHTML } = createRequire(import.meta.url)(process.env.TEST_DOM_MODULE || 'linkedom');
 
 const { window, document } = parseHTML('<html><body><input id="sidebar-search" value=""><div id="session-list"></div></body></html>');
-const store = new Map([['hermes_pinned_sessions', JSON.stringify(['pinned-old'])]]);
+const store = new Map();
 const now = new Date();
 const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() / 1000;
 const sessions = [
@@ -26,7 +26,7 @@ const synthetic = (name, values) => modules.set(name, new vm.SyntheticModule(Obj
   for (const [key, value] of Object.entries(values)) this.setExport(key, value);
 }, { context }));
 const state = { sessions: [], streamingSessions: new Set(['x']), activeSessionId: null,
-  organizer: { projects: {}, chat_projects: {}, pins: {} },
+  organizer: { projects: {}, chat_projects: {}, pins: {}, pinned_chats: ['pinned-old'] },
   dispatch(action) { if (action.type === 'SET_SESSIONS') this.sessions = action.payload; } };
 synthetic('utils', { $: id => document.getElementById(id), escapeHtml: s => String(s) });
 synthetic('store', { state });
@@ -37,7 +37,10 @@ synthetic('session-model-picker', { resetSessionModelSelection() {} });
 const projectCalls = [];
 synthetic('organizer', { sessionKey: s => s.lineage_root_id || s.id,
   projectOf: key => state.organizer.chat_projects[key] || null,
-  renderProjectMenu: (menu, key) => { menu.innerHTML = '<button class="popover-item" data-action="assign" data-id="p9">P9</button>'; projectCalls.push(['render', key]); },
+  pinnedChats: () => state.organizer.pinned_chats,
+  // Server pins are keyed by lineage root; the stub applies the toggle the way the server does.
+  toggleChatPin: key => { const p = state.organizer.pinned_chats; state.organizer.pinned_chats = p.includes(key) ? p.filter(k => k !== key) : [key, ...p]; },
+  renderProjectMenu: (menu, current) => { menu.innerHTML = '<button class="popover-item" data-action="assign" data-id="p9">P9</button>'; projectCalls.push(['render', current]); },
   onProjectMenu: (action, id, key) => projectCalls.push([action, id, key]) });
 const sidebar = new vm.SourceTextModule(await readFile(new URL('../static/js/sidebar.js', import.meta.url), 'utf8'), { context });
 await sidebar.link(name => modules.get(name));
@@ -67,14 +70,18 @@ assert.deepEqual(rows(), ['today-late', 'today-early']);
 // A project group sits after Pinned and claims its chats by lineage root, also after compression.
 store.set('hermes_collapsed_session_groups', JSON.stringify([]));
 sessions.find(s => s.id === 'yesterday').lineage_root_id = 'yesterday-root';
-state.organizer = { projects: { p1: { name: 'Work' } }, chat_projects: { 'yesterday-root': 'p1', older: 'p1', 'pinned-old': 'p1' }, pins: {} };
+state.organizer = { projects: { p1: { name: 'Work' } }, chat_projects: { 'yesterday-root': 'p1', older: 'p1', 'pinned-old': 'p1' }, pins: {}, pinned_chats: ['pinned-old'] };
 await renderSessions('');
 assert.deepEqual(headers(), ['▾Work3', '▾Today2', '▾Scheduled1'], 'a pinned project chat stays in its project');
 assert.deepEqual(rows(), ['pinned-old', 'yesterday', 'older', 'today-late', 'today-early', 'cron']);
 assert(list.querySelector('[data-sid="pinned-old"] .session-pinned-mark'), 'its pin shows on the row');
+state.organizer = { ...state.organizer, pinned_chats: ['yesterday-root'] };
+await renderSessions('');
+assert(list.querySelector('[data-sid="yesterday"] .session-pinned-mark'), 'pins follow the lineage root after compression');
+state.organizer = { ...state.organizer, pinned_chats: ['pinned-old'] };
 
 // Status dots: first run treats every chat as read; later activity elsewhere is unread.
-state.organizer = { projects: {}, chat_projects: {}, pins: {} };
+state.organizer = { projects: {}, chat_projects: {}, pins: {}, pinned_chats: ['pinned-old'] };
 state.streamingSessions = new Set();
 assert.equal(list.querySelectorAll('.session-status[data-status]').length, 0, 'baseline is read');
 const seen = JSON.parse(store.get('hermes_session_seen'));
@@ -105,7 +112,7 @@ assert.deepEqual(menuItems(), ['名前を変更', 'ピン留め', 'プロジェ�
 // Project assignment for any chat: the same popover swaps to the project list, keyed by lineage root.
 document.querySelector('#session-menu [data-action="project"]').dispatchEvent(new window.Event('click', { bubbles: true }));
 assert(!document.getElementById('session-menu').hidden, 'stays open on the project step');
-assert.deepEqual(projectCalls.at(-1), ['render', 'fresh']);
+assert.deepEqual(projectCalls.at(-1), ['render', null], 'renders with the chat\'s current project');
 document.querySelector('#session-menu [data-action="assign"]').dispatchEvent(new window.Event('click', { bubbles: true }));
 assert.deepEqual(projectCalls.at(-1), ['assign', 'p9', 'fresh']);
 assert(document.getElementById('session-menu').hidden);
@@ -119,7 +126,8 @@ assert.deepEqual(calls.at(-1), 'PATCH /sessions/fresh {"title":"Renamed"}');
 assert(document.getElementById('session-menu').hidden, 'menu closes after a pick');
 openMenu('fresh');
 document.querySelector('#session-menu [data-action="pin"]').dispatchEvent(new window.Event('click', { bubbles: true }));
-assert.deepEqual(JSON.parse(store.get('hermes_pinned_sessions')), ['fresh', 'pinned-old']);
+assert.deepEqual(state.organizer.pinned_chats, ['fresh', 'pinned-old']);
+assert.equal(store.get('hermes_pinned_sessions'), undefined, 'pins no longer live in the browser');
 openMenu('fresh');
 assert.deepEqual(menuItems(), ['名前を変更', 'ピン留めを外す', 'プロジェクトに追加 ›', '削除']);
 context.confirm = () => true;

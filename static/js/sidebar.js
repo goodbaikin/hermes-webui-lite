@@ -7,9 +7,8 @@ import { api } from 'api';
 import { streamClient } from 'stream';
 import { setLandingLoading } from 'input';
 import { resetSessionModelSelection } from 'session-model-picker';
-import { sessionKey, projectOf, renderProjectMenu, onProjectMenu } from 'organizer';
+import { sessionKey, projectOf, renderProjectMenu, onProjectMenu, pinnedChats, toggleChatPin } from 'organizer';
 
-const LS_KEY_PINNED = 'hermes_pinned_sessions';
 const LS_KEY_PROFILE_FILTER = 'hermes_profile_filter';
 const LS_KEY_COLLAPSED_GROUPS = 'hermes_collapsed_session_groups';
 // Per chat, the last_active the user has seen; newer activity elsewhere is unread.
@@ -33,36 +32,6 @@ try {
   _activeProfileFilter = localStorage.getItem(LS_KEY_PROFILE_FILTER);
   if (_activeProfileFilter === 'null' || _activeProfileFilter === '') _activeProfileFilter = null;
 } catch (e) {}
-
-function _getPinnedSessions() {
-  try {
-    const raw = localStorage.getItem(LS_KEY_PINNED);
-    if (raw) return JSON.parse(raw);
-  } catch (e) {}
-  return [];
-}
-
-function _savePinnedSessions(pinned) {
-  try {
-    localStorage.setItem(LS_KEY_PINNED, JSON.stringify(pinned));
-  } catch (e) {}
-}
-
-function _isPinned(sid) {
-  return _getPinnedSessions().indexOf(sid) !== -1;
-}
-
-function _togglePin(sid) {
-  const pinned = _getPinnedSessions();
-  const idx = pinned.indexOf(sid);
-  if (idx !== -1) {
-    pinned.splice(idx, 1);
-  } else {
-    pinned.unshift(sid);
-  }
-  _savePinnedSessions(pinned);
-  return idx === -1;
-}
 
 function _getCollapsedGroups() {
   try {
@@ -108,7 +77,7 @@ function _sessionGroup(s, pinnedSet, todayStart) {
   // A pinned chat stays in its project, at the top of that group.
   const project = projectOf(sessionKey(s));
   if (project) return 'project:' + project;
-  if (pinnedSet.has(s.id)) return 'pinned';
+  if (pinnedSet.has(sessionKey(s))) return 'pinned';
   if (s.source === 'cron') return 'cron';
   const t = _lastActiveMs(s);
   if (t >= todayStart) return 'today';
@@ -420,7 +389,7 @@ export function initSessionStatus() {
   // Chats from other surfaces (cron, messaging) only show up in the list itself.
   setInterval(() => { if (!document.hidden) loadSessions(); }, 60000);
   window.addEventListener('storage', (e) => {
-    if (e.key === LS_KEY_SEEN || e.key === LS_KEY_PINNED) _rerender();
+    if (e.key === LS_KEY_SEEN) _rerender();
   });
   connect();
 }
@@ -454,8 +423,7 @@ function _onMenu(action, sid) {
     const title = prompt('チャットの名前', session.title || '')?.trim();
     if (title && title !== session.title) setSessionTitle(sid, title);
   } else if (action === 'pin') {
-    _togglePin(sid);
-    _rerender();
+    toggleChatPin(sessionKey(session));
   } else if (action === 'delete') {
     deleteSession(sid);
   }
@@ -466,7 +434,7 @@ function _showProjectMenu(menu, sid) {
   const session = state.sessions.find(s => s.id === sid);
   if (!session) return _closeMenu();
   menu.dataset.mode = 'project';
-  renderProjectMenu(menu, sessionKey(session));
+  renderProjectMenu(menu, projectOf(sessionKey(session)));
   menu.style.left = Math.max(8, Math.min(parseFloat(menu.style.left) || 8, window.innerWidth - menu.offsetWidth - 8)) + 'px';
   menu.querySelector('.popover-item')?.focus();
 }
@@ -521,7 +489,7 @@ function _openMenu(btn) {
   const session = state.sessions.find(s => s.id === sid);
   const project = session && state.organizer.projects[projectOf(sessionKey(session))];
   menu.innerHTML = item('rename', '名前を変更') +
-    item('pin', _isPinned(sid) ? 'ピン留めを外す' : 'ピン留め') +
+    item('pin', session && pinnedChats().includes(sessionKey(session)) ? 'ピン留めを外す' : 'ピン留め') +
     item('project', project ? 'プロジェクト: ' + escapeHtml(project.name) + ' ›' : 'プロジェクトに追加 ›') +
     '<div class="popover-sep"></div>' + item('delete', '削除', 'danger');
   menu.hidden = false;
@@ -563,11 +531,11 @@ export async function renderSessions(filterText) {
   if (state.streamingSessions.has(state.activeSessionId)) running.add(state.activeSessionId);
   const seen = _syncSeen(state.sessions || []);
 
-  const pinned = _getPinnedSessions();
+  const pinned = pinnedChats();
   const pinnedSet = new Set(pinned);
   sessionsToRender = sessionsToRender.slice().sort((a, b) => {
-    const aPinned = pinnedSet.has(a.id) ? pinned.indexOf(a.id) : -1;
-    const bPinned = pinnedSet.has(b.id) ? pinned.indexOf(b.id) : -1;
+    const aPinned = pinned.indexOf(sessionKey(a));
+    const bPinned = pinned.indexOf(sessionKey(b));
     if (aPinned !== -1 && bPinned !== -1) return aPinned - bPinned;
     if (aPinned !== -1) return -1;
     if (bPinned !== -1) return 1;
@@ -599,7 +567,7 @@ export async function renderSessions(filterText) {
         '<span class="session-title">' + title + '</span>' +
       '</div>' +
       '<div class="session-item-right">' +
-        (pinnedSet.has(sid) && projectOf(sessionKey(s)) ? '<svg class="session-pinned-mark" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" role="img" aria-label="ピン留め"><path d="M12 17v5" stroke="currentColor" stroke-width="2"></path><path d="M9 10.8V4h6v6.8l3 3.2v2H6v-2z"></path></svg>' : '') +
+        (pinnedSet.has(sessionKey(s)) && projectOf(sessionKey(s)) ? '<svg class="session-pinned-mark" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" role="img" aria-label="ピン留め"><path d="M12 17v5" stroke="currentColor" stroke-width="2"></path><path d="M9 10.8V4h6v6.8l3 3.2v2H6v-2z"></path></svg>' : '') +
         '<span class="session-time">' + _formatSessionTime(_lastActiveMs(s), todayStart) + '</span>' +
         '<button type="button" class="session-menu-btn" data-sid="' + sid + '" title="チャットの操作" aria-label="チャットの操作" aria-haspopup="menu" aria-expanded="' + (_menuSid === sid) + '">' +
           '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><circle cx="19" cy="12" r="1.8"></circle></svg>' +

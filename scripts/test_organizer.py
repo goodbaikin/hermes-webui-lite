@@ -14,7 +14,7 @@ async def main():
     app.router.add_get("/api/{path:.*}", fallback)
     async with TestClient(TestServer(app)) as c:
         d = await (await c.get("/api/webui/organizer")).json()
-        assert d == {"projects": {}, "chat_projects": {}, "pins": {}}, d
+        assert d == {"projects": {}, "chat_projects": {}, "pins": {}, "pinned_chats": []}, d
         assert (await c.post("/api/webui/projects", json={"name": "  "})).status == 400
         d = await (await c.post("/api/webui/projects", json={"name": "仕事", "chat_id": "root1"})).json()
         pid = next(iter(d["projects"])); assert d["chat_projects"] == {"root1": pid}
@@ -29,6 +29,13 @@ async def main():
         assert d["projects"] == {} and d["chat_projects"] == {} and "42" in d["pins"]["root1"]
         d = await (await c.delete("/api/webui/chats/root1/pins/42")).json()
         assert d["pins"] == {}
+        await c.put("/api/webui/chats/a/pin"); d = await (await c.put("/api/webui/chats/b/pin")).json()
+        assert d["pinned_chats"] == ["b", "a"], d
+        d = await (await c.put("/api/webui/chats/a/pin")).json(); assert d["pinned_chats"] == ["a", "b"]
+        d = await (await c.post("/api/webui/pinned-chats", json={"chat_ids": ["b", "x", "y", "x"]})).json()
+        assert d["pinned_chats"] == ["a", "b", "x", "y"], d
+        d = await (await c.delete("/api/webui/chats/b/pin")).json(); assert d["pinned_chats"] == ["a", "x", "y"]
+        assert (await (await c.get("/api/webui/organizer")).json())["pinned_chats"] == ["a", "x", "y"]
         assert (await (await c.get("/api/sessions")).json()) == {"proxied": True}
     print("ORGANIZER OK")
 asyncio.run(main())

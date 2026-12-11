@@ -405,3 +405,8 @@ body.theme-light .new-chat-icon { color: #fff; }
   #project-btn #project-btn-label { display: none; }
   #project-crumb .header-popover { left: 0; right: auto; }
 }
+#landing-project-trigger { display: inline-flex; align-items: center; gap: 6px; max-width: 220px; }
+#landing-project-trigger svg { width: 14px; height: 14px; flex-shrink: 0; }
+#landing-project-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#landing-project-trigger:not(.active) { color: var(--muted); }
+#landing-project-menu { position: fixed; top: 0; left: 0; right: auto; z-index: 300; width: min(260px, calc(100vw - 16px)); text-align: left; }
