@@ -136,6 +136,7 @@ function initLandingProject() {
   const btn = $('landing-project-trigger');
   const menu = $('landing-project-menu');
   if (!btn || !menu) return;
+  document.body.appendChild(menu);  // #landing-view is a containing block for fixed descendants.
   const close = () => { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); };
   btn.addEventListener('click', e => {
     e.stopPropagation();
