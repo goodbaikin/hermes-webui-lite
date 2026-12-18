@@ -345,7 +345,10 @@ export function closeSessionSplit() {
 export async function loadSessions() {
   try {
     const data = await api('GET', '/sessions?limit=' + SESSION_LIST_LIMIT);
-    state.dispatch({ type: 'SET_SESSIONS', payload: data.items || [] });
+    const items = data.items || [];
+    const ids = new Set(items.map(s => s.id));
+    const kept = state.sessions.filter(s => _adopted.has(s.id) && !ids.has(s.id));
+    state.dispatch({ type: 'SET_SESSIONS', payload: items.concat(kept) });
   } catch (e) {
     console.error('Failed to load sessions:', e);
     // A failed background refresh keeps the list it already has.
@@ -356,6 +359,48 @@ export async function loadSessions() {
 // Runs started from any browser, pushed by the WebUI server on start and end.
 let _serverStreaming = new Set();
 const _rerender = () => renderSessions($('sidebar-search')?.value || '');
+
+// Chats whose messages match the sidebar search, found by the API's full-text search.
+// Matches outside the loaded list are fetched on their own so old chats show up too.
+let _contentQuery = '', _contentIds = new Set(), _contentExtra = [], _contentTimer = null;
+
+function _searchContent(query) {
+  if (query === _contentQuery) return;
+  _contentQuery = query;
+  _contentIds = new Set();
+  _contentExtra = [];
+  clearTimeout(_contentTimer);
+  // A word under 3 characters misses the trigram index and scans every message (about 20 s).
+  if (!query || query.split(/\s+/).some(word => word.length < 3)) return;
+  _contentTimer = setTimeout(async () => {
+    try {
+      const data = await api('GET', '/sessions/search?limit=200&q=' + encodeURIComponent(query));
+      // Subagent runs are not chats; the list leaves them out too.
+      const ids = [...new Set((data.results || []).filter(r => r.source !== 'subagent').map(r => r.session_id))];
+      const known = new Set(state.sessions.map(s => s.id));
+      const extra = await Promise.all(ids.filter(id => !known.has(id)).slice(0, 50).map(id =>
+        api('GET', '/sessions/' + encodeURIComponent(id)).then(d => d.session, () => null)));
+      if (query !== _contentQuery) return;
+      _contentIds = new Set(ids);
+      _contentExtra = extra.filter(Boolean);
+      _rerender();
+    } catch (e) {
+      console.error('Session content search failed:', e);
+    }
+  }, 300);
+}
+
+// An old chat found by content search joins the list once used, so the header and menus know it.
+// It stays through list refreshes until the page reloads.
+const _adopted = new Set();
+function _adoptContentMatch(sid) {
+  const extra = _contentExtra.find(s => s.id === sid);
+  if (!extra) return;
+  _adopted.add(sid);
+  if (!state.sessions.some(s => s.id === sid)) {
+    state.dispatch({ type: 'SET_SESSIONS', payload: [...state.sessions, extra] });
+  }
+}
 
 export function initSessionStatus() {
   if (window.self !== window.top) return;  // The split pane shares the top window's sidebar.
@@ -506,11 +551,14 @@ export async function renderSessions(filterText) {
   if (!el) return;
   let sessionsToRender = state.sessions || [];
 
-  // Text filter
-  if (filterText) {
-    const lower = filterText.toLowerCase();
-    sessionsToRender = sessionsToRender.filter(s =>
-      (s.title || 'New chat').toLowerCase().includes(lower)
+  // Text filter: title here, message content once the API search returns.
+  const query = (filterText || '').trim();
+  _searchContent(query);
+  if (query) {
+    const lower = query.toLowerCase();
+    const known = new Set(sessionsToRender.map(s => s.id));
+    sessionsToRender = sessionsToRender.concat(_contentExtra.filter(s => !known.has(s.id))).filter(s =>
+      (s.title || 'New chat').toLowerCase().includes(lower) || _contentIds.has(s.id)
     );
   }
 
@@ -602,13 +650,17 @@ export async function renderSessions(filterText) {
     el.querySelectorAll('.session-item').forEach(item => {
       item.addEventListener('click', function(e) {
         if (e.target.closest('.session-menu-btn')) return;
+        _adoptContentMatch(this.dataset.sid);
         selectSession(this.dataset.sid);
       });
     });
     el.querySelectorAll('.session-menu-btn').forEach(btn => {
       btn.addEventListener('click', function(e) {
         e.stopPropagation();
-        _openMenu(this);
+        // Adopting re-renders the list, so look the button up again.
+        const sid = this.dataset.sid;
+        _adoptContentMatch(sid);
+        _openMenu(el.querySelector('.session-menu-btn[data-sid="' + sid + '"]'));
       });
     });
   } catch (e) {
@@ -677,6 +729,7 @@ export async function deleteSession(id) {
   if (!confirm('このチャットを削除しますか？')) return;
   try {
     await api('DELETE', '/sessions/' + id);
+    _adopted.delete(id);
     if (state.activeSessionId === id) {
       state.dispatch({ type: 'SET_ACTIVE_SESSION', payload: null });
       document.dispatchEvent(new CustomEvent('session-deleted', { detail: { id } }));
