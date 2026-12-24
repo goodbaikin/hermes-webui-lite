@@ -546,7 +546,7 @@ function _openMenu(btn) {
   menu.querySelector('.popover-item').focus();
 }
 
-export async function renderSessions(filterText) {
+export async function renderSessions(filterText = $('sidebar-search')?.value || '') {
   const el = $('session-list');
   if (!el) return;
   let sessionsToRender = state.sessions || [];
@@ -569,6 +569,7 @@ export async function renderSessions(filterText) {
     );
   }
 
+  const seen = _syncSeen(state.sessions || []);
   if (!sessionsToRender.length) {
     el.innerHTML = '<div class="empty-state">No chats</div>';
     return;
@@ -577,7 +578,6 @@ export async function renderSessions(filterText) {
   // The client set keeps chats this browser merely detached from; only the open one is current.
   const running = new Set(_serverStreaming);
   if (state.streamingSessions.has(state.activeSessionId)) running.add(state.activeSessionId);
-  const seen = _syncSeen(state.sessions || []);
 
   const pinned = pinnedChats();
   const pinnedSet = new Set(pinned);
@@ -729,6 +729,8 @@ export async function deleteSession(id) {
   if (!confirm('このチャットを削除しますか？')) return;
   try {
     await api('DELETE', '/sessions/' + id);
+    _contentExtra = _contentExtra.filter(s => s.id !== id);
+    _contentIds.delete(id);
     _adopted.delete(id);
     if (state.activeSessionId === id) {
       state.dispatch({ type: 'SET_ACTIVE_SESSION', payload: null });
