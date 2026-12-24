@@ -19,7 +19,11 @@ const sessions = [
   { id: 'pinned-old', title: 'Pinned', source: 'webui', started_at: today - 5000, last_active: today - 90 * 86400 },
 ];
 const calls = [];
+const timers = new Map();
+let nextTimer = 0;
 const context = vm.createContext({ window, document, console,
+  setTimeout: fn => { const id = ++nextTimer; timers.set(id, fn); return id; },
+  clearTimeout: id => timers.delete(id),
   localStorage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) } });
 const modules = new Map();
 const synthetic = (name, values) => modules.set(name, new vm.SyntheticModule(Object.keys(values), function() {
