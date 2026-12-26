@@ -30,6 +30,7 @@ body.view-hidden #main { visibility: hidden; }
   display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; height: 100%; padding: 0 0 0 11px;
   border: 0; background: transparent; color: inherit; font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; touch-action: none;
 }
+.pane-tabs.scrolls .pane-tab-label { touch-action: pan-x; }
 .pane-tab-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pane-tab:hover { color: var(--text); }
 .pane-tab.active { background: var(--bg); color: var(--text); }

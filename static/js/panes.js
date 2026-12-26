@@ -410,7 +410,11 @@ function place() {
     placeAt(el, { ...box, [at]: box[at] + box[size] * node.ratio });
     el.style[size === 'w' ? 'width' : 'height'] = '';
   });
-  return { visible, main };
+  // Too many tabs to fit: a sideways swipe scrolls them, pulling one down still drags it.
+  for (const barEl of _bars.values()) {
+    const tabs = barEl.querySelector('.pane-tabs');
+    tabs.classList.toggle('scrolls', tabs.scrollWidth > tabs.clientWidth);
+  }
 }
 
 function save() {
@@ -578,6 +582,10 @@ function initPointer(workspace) {
     if (action === 'new') addTab('landing', group);
     else splitWithNew('landing', group);
   });
+  workspace.addEventListener('wheel', event => {
+    const tabs = event.target.closest('.pane-tabs');
+    if (tabs && !event.deltaX) tabs.scrollLeft += event.deltaY;
+  }, { passive: true });
   workspace.addEventListener('dblclick', event => {
     const area = event.target.closest('.pane-divider')?.area;
     if (!area) return;
