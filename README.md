@@ -10,7 +10,7 @@ and a terminal next to the chat.
 
 ## Features
 
-- Sessions sidebar, with a second chat in a split pane
+- Sessions sidebar, with chats in tabs and up to four resizable split panes
 - Streaming replies over WebSocket. Reconnects replay from the last buffered offset,
   and closing the page never interrupts the agent.
 - Tool cards, reasoning and edit progress, and a monitor for child agents

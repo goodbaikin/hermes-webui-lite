@@ -164,15 +164,13 @@ button:focus-visible, summary:focus-visible, input:focus-visible {
 }
 #chat-header, #landing-header { background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: blur(10px); }
 @media (max-width: 1024px) {
-  #sidebar.open ~ #main { margin-left: var(--sidebar-width); }
-  #sidebar.open ~ #main #landing-view { left: var(--sidebar-width); width: calc(100% - var(--sidebar-width)); }
+  #sidebar.open ~ #workspace { margin-left: var(--sidebar-width); }
   #chat-header { padding: 8px 14px; }
   .message { padding: 14px 22px; }
 }
 @media (max-width: 768px) {
   #sidebar { width: min(280px, calc(100vw - 48px)); }
-  #sidebar.open ~ #main { margin-left: 0; }
-  #sidebar.open ~ #main #landing-view { left: 0; width: 100%; }
+  #sidebar.open ~ #workspace { margin-left: 0; }
   #sidebar.open ~ #sidebar-overlay { display: block !important; left: min(280px, calc(100vw - 48px)); }
 }
 @media (max-width: 600px) {
@@ -382,7 +380,7 @@ body.theme-light .new-chat-icon { color: #fff; }
 .session-pinned-mark { flex-shrink: 0; color: var(--muted); opacity: 0.8; }
 /* Connection state speaks only when something is wrong. */
 #sync-state:not([data-state="reconnecting"]):not([data-state="offline"]) { display: none; }
-/* Header: project breadcrumb before the title; search and terminal, then the new pane at the edge. */
+/* Header: project breadcrumb before the title; search and terminal, then new tab and split at the edge. */
 #project-crumb { position: relative; display: flex; align-items: center; min-width: 0; flex-shrink: 1; max-width: 40%; }
 #project-btn { min-width: 0; min-height: 32px; padding: 4px 6px; margin-right: -6px; border-radius: 6px; color: var(--muted); }
 #project-btn[hidden] { display: none; }
@@ -391,8 +389,7 @@ body.theme-light .new-chat-icon { color: #fff; }
 #project-btn:hover { color: var(--text); background: color-mix(in srgb, var(--text) 7%, transparent); }
 #chat-header #project-btn { min-width: 0; min-height: 32px; }
 #project-menu { left: 0; right: auto; }
-#new-tab-btn { margin-left: 6px; }
-#landing-new-tab-btn { margin-left: auto; }
+#landing-header-right { display: flex; gap: 4px; margin-left: auto; }
 #sidebar-footer { display: flex; gap: 4px; }
 #settings-trigger {
   display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 8px 12px; border: 0; border-radius: 10px;

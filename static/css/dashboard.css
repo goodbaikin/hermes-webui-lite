@@ -4,7 +4,7 @@
   background: transparent; color: var(--text); font-size: 14px; font-weight: 600; letter-spacing: -0.01em; cursor: pointer; transition: background 150ms ease;
 }
 #home-btn:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
-body.home-open #home-btn { background: color-mix(in srgb, var(--accent) 13%, transparent); }
+#home-btn.active { background: color-mix(in srgb, var(--accent) 13%, transparent); }
 .home-icon {
   display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; flex-shrink: 0;
   border-radius: 9px; background: color-mix(in srgb, var(--text) 8%, transparent);
@@ -15,7 +15,7 @@ body.home-open #home-btn { background: color-mix(in srgb, var(--accent) 13%, tra
   background: var(--bg); color: var(--text); font: 13px/1.5 var(--font-reading);
 }
 #home-view[hidden] { display: none; }
-body.home-open #main > :not(#home-view), body.home-open #hermes-pet { visibility: hidden; }
+body.home-open #main > :not(#home-view) { visibility: hidden; }
 #home-view > header { display: flex; align-items: center; gap: 6px; min-height: 60px; padding: 10px 14px; }
 #home-view h2 { font-size: 15px; font-weight: 600; }
 #home-sidebar-toggle { color: var(--text); }

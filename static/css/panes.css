@@ -1,0 +1,81 @@
+/* Tabs and split panes. panes.js positions everything inside #workspace. */
+:root { --pane-bar-height: 38px; }
+@media (hover: none) { :root { --pane-bar-height: 44px; } }
+
+/* While tabs are shown, their bar replaces these header buttons; an iframe never has them. */
+.pane-header-btn { display: flex; align-items: center; justify-content: center; padding: 6px; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
+.pane-header-btn svg { width: 17px; height: 17px; }
+.pane-header-btn:hover { color: var(--text); }
+body:is(.tabs-open, .split-pane-mode) :is(.pane-header-btn, #sidebar-toggle, #landing-sidebar-toggle, #home-sidebar-toggle),
+body.split-pane-mode :is(#sidebar, #sidebar-overlay),
+body:is(.panes-split, .view-hidden) :is(#terminal-panel, #terminal-toggle-btn) { display: none !important; }
+body.split-pane-mode #workspace { margin-left: 0 !important; }
+@media (max-width: 768px) { .pane-header-btn[data-pane-action="split"] { display: none; } }
+@media (max-width: 600px) { .pane-header-btn { display: none; } }
+
+body.tabs-open #main { inset: auto; min-height: 0; }
+body.view-hidden #main { visibility: hidden; }
+/* Hidden, not display: none, so scroll positions and layout survive a tab switch. */
+.pane-frame { position: absolute; border: 0; background: var(--bg); visibility: hidden; }
+.pane-frame.shown { visibility: visible; }
+
+.pane-bar {
+  position: absolute; z-index: 8; display: flex; align-items: center; gap: 2px; padding: 0 6px;
+  background: var(--sidebar); border-bottom: 1px solid var(--hairline); user-select: none; -webkit-user-select: none;
+}
+.pane-tabs { position: relative; display: flex; align-self: stretch; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.pane-tabs::-webkit-scrollbar { display: none; }
+.pane-tab { position: relative; display: flex; align-items: center; flex: 0 1 auto; width: 190px; min-width: 84px; border-right: 1px solid var(--hairline); color: var(--muted); }
+.pane-tab-label {
+  display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; height: 100%; padding: 0 0 0 11px;
+  border: 0; background: transparent; color: inherit; font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; touch-action: none;
+}
+.pane-tab-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pane-tab:hover { color: var(--text); }
+.pane-tab.active { background: var(--bg); color: var(--text); }
+.pane-bar.focused .pane-tab.active::before { content: ''; position: absolute; inset: 0 0 auto; height: 2px; background: var(--accent); }
+.pane-tab .session-status { margin-left: 0; }
+.pane-close, .pane-btn {
+  display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 28px; height: 28px; padding: 0;
+  border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 16px; line-height: 1; cursor: pointer;
+}
+.pane-close { width: 22px; height: 22px; margin: 0 5px 0 2px; }
+.pane-btn svg { width: 16px; height: 16px; }
+.pane-btn[data-pane-action="split"] { margin-left: auto; }
+:is(.pane-close, .pane-btn):hover { background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); }
+.pane-tab-label:focus-visible { outline-offset: -3px; }
+@media (hover: hover) {
+  .pane-tab:not(.active, :hover, :focus-within) .pane-close { opacity: 0; }
+}
+@media (hover: none) {
+  .pane-btn { width: 38px; height: 38px; }
+  .pane-close { width: 32px; height: 36px; margin: 0; }
+  .pane-tab:not(.active) .pane-close { display: none; }
+  .pane-tab:not(.active) .pane-tab-label { padding-right: 10px; }
+}
+
+.pane-divider { position: absolute; z-index: 9; touch-action: none; }
+.pane-divider::after { content: ''; position: absolute; inset: 0; margin: auto; background: var(--border); }
+.pane-divider[data-dir="row"] { width: 11px; margin-left: -5px; cursor: col-resize; }
+.pane-divider[data-dir="row"]::after { width: 1px; }
+.pane-divider[data-dir="col"] { height: 11px; margin-top: -5px; cursor: row-resize; }
+.pane-divider[data-dir="col"]::after { height: 1px; }
+.pane-divider:is(:hover, :focus-visible, :active) { outline: none; }
+.pane-divider[data-dir="row"]:is(:hover, :focus-visible, :active)::after { width: 3px; background: var(--accent); }
+.pane-divider[data-dir="col"]:is(:hover, :focus-visible, :active)::after { height: 3px; background: var(--accent); }
+body:is(.pane-resizing, .pane-dragging) { user-select: none; -webkit-user-select: none; }
+
+#pane-ring { position: absolute; z-index: 9; border: 2px solid var(--accent); pointer-events: none; }
+#pane-drop { position: absolute; z-index: 250; border-radius: 4px; background: color-mix(in srgb, var(--accent) 35%, transparent); pointer-events: none; }
+#pane-ghost {
+  position: fixed; top: 0; left: 0; z-index: 400; max-width: 220px; padding: 6px 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font-size: 12.5px; pointer-events: none;
+}
+:is(#pane-ring, #pane-drop, #pane-ghost)[hidden] { display: none; }
+
+/* A low pane has no room for the greeting above the composer. */
+#landing-view { container-type: size; }
+@container (max-height: 440px) {
+  #landing-view .landing-title { display: none; }
+  #landing-view .landing-content { padding-top: 68px; transform: none; }
+}

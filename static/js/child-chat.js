@@ -5,7 +5,7 @@
 import { $, showConnectionError } from 'utils';
 import { state } from 'store';
 import { loadMessages } from 'messages';
-import { adoptSession, openSessionInSplit, selectSession } from 'sidebar';
+import { adoptSession, routeChat, selectSession } from 'sidebar';
 import { waitingFor } from 'steer';
 
 const POLL_MS = 2000;
@@ -16,10 +16,9 @@ let _shown = null; // message count of the history on screen
 const childOf = id => state.sessions.find(s => s.id === id)?.subagent;
 export const childRunning = id => !!childOf(id)?.running;
 
-// Beside the parent when there is room for a second pane.
+// Beside the parent when there is room for a second pane (panes.js decides).
 export function openChild(id) {
-  if (window.self === window.top && window.innerWidth > 768) openSessionInSplit(id);
-  else selectSession(id);
+  if (!routeChat(id, 'beside')) selectSession(id);
 }
 
 export async function stopChild(id) {

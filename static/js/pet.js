@@ -38,7 +38,7 @@ export function initPet() {
       <path class="pet-face" d="M10 15h3v3h-3zM19 15h3v3h-3zM14 19h4v2h-4z"/>
       <path class="pet-paw" d="M9 25h5v3H9zM19 25h5v3h-5z"/>
     </svg>`;
-  document.body.appendChild(petEl);
+  document.getElementById('main').appendChild(petEl);
   syncVisibility();
   if (state.streamingSessions.has(state.activeSessionId)) setPetState('working');
 

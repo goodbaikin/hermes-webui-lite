@@ -14,25 +14,12 @@
   .message { padding: 14px; font-size: 15px; }
 
   /* Push layout: main shifts right when sidebar opens */
-  #main {
+  #workspace {
     margin-left: 0;
     transition: margin-left 0.3s ease;
   }
-  #sidebar.open ~ #main {
+  #sidebar.open ~ #workspace {
     margin-left: var(--sidebar-width);
-  }
-
-  /* Landing view push on mobile/tablet */
-  #landing-view {
-    left: 0;
-    width: 100%;
-    right: 0;
-    transition: left 0.3s ease, width 0.3s ease;
-  }
-  #sidebar.open ~ #main #landing-view {
-    left: var(--sidebar-width);
-    width: calc(100% - var(--sidebar-width));
-    right: auto;
   }
 }
 

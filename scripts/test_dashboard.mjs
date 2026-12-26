@@ -28,7 +28,7 @@ const replies = {
 const saved = new Map(), subscribers = [];
 const calls = [], timers = new Set(), asked = [], opened = [];
 let agree = false, down = false;
-const context = vm.createContext({ document, console, AbortSignal, setTimeout: fn => setImmediate(fn),
+const context = vm.createContext({ document, console, AbortSignal, Event: document.defaultView.Event, setTimeout: fn => setImmediate(fn),
   history: { replaceState: (_, __, url) => { context.url = url; } },
   localStorage: { getItem: key => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value) },
   confirm: text => { asked.push(text); return agree; },
@@ -51,6 +51,7 @@ const modules = {
   store: synthetic({ state: { sessions: [{ id: 's1', title: 'My chat', profile: 'infra' }], subscribe: fn => subscribers.push(fn) } }),
   sidebar: synthetic({
     selectSession: id => { opened.push(id); subscribers.forEach(fn => fn({ activeSessionId: null }, { activeSessionId: id })); },
+    routeChat: () => false,
     showNewChat: () => document.dispatchEvent(new document.defaultView.Event('show-landing')),
   }),
 };

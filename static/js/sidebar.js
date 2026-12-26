@@ -58,7 +58,8 @@ function _syncSeen(sessions) {
     seen = {};
     sessions.forEach(s => { seen[s.id] = s.last_active || 0; });
   }
-  const active = sessions.find(s => s.id === state.activeSessionId);
+  // A hidden tab has not been read.
+  const active = !document.body.classList.contains('view-hidden') && sessions.find(s => s.id === state.activeSessionId);
   if (active && (seen[active.id] ?? -1) < (active.last_active || 0)) {
     seen[active.id] = active.last_active || 0;
     changed = true;
@@ -237,110 +238,11 @@ export function closeSidebar() {
   state.dispatch({ type: 'SET_SIDEBAR', payload: false });
 }
 
-const LS_KEY_SPLIT_VIEW = 'hermes_split_view';
-
-function _openSplit(url, storedValue, restore = false, command = null) {
-  if (window.self !== window.top || window.innerWidth <= 768) return;
-  const pane = $('session-split-pane');
-  const frame = $('session-split-frame');
-  if (!pane || !frame) return;
-
-  const canMessage = pane.classList.contains('open') &&
-    pane.dataset.ready === 'true' && command;
-  if (canMessage) {
-    frame.contentWindow.postMessage(command, window.location.origin);
-  } else {
-    pane.dataset.ready = 'false';
-    frame.src = url.toString();
-  }
-  pane.classList.add('open');
-  pane.setAttribute('aria-hidden', 'false');
-  document.body.classList.add('session-split-open');
-  document.body.dataset.activePane = 'right';
-  try { localStorage.setItem(LS_KEY_SPLIT_VIEW, storedValue); } catch (e) {}
-  closeSidebar();
-  if (!restore) $('session-split-close')?.focus();
-}
-
-export function openSessionInSplit(id, restore = false) {
-  if (!id) return;
-  const url = new URL(window.location.href);
-  url.searchParams.set('pane', '1');
-  url.searchParams.delete('landing');
-  url.hash = id;
-  _openSplit(url, id, restore, { type: 'hermes-split-open-session', sessionId: id });
-}
-
-export function openLandingInSplit(restore = false) {
-  const url = new URL(window.location.href);
-  url.searchParams.set('pane', '1');
-  url.searchParams.set('landing', '1');
-  url.hash = '';
-  _openSplit(url, 'landing', restore, { type: 'hermes-split-open-landing' });
-}
-
-export function persistSplitSession(id) {
-  if (!id || !document.body.classList.contains('split-pane-mode')) return;
-  try { localStorage.setItem(LS_KEY_SPLIT_VIEW, id); } catch (e) {}
-}
-
-function _setActivePane(pane) {
-  if (!document.body.classList.contains('session-split-open')) return;
-  document.body.dataset.activePane = pane;
-}
-
-export function initSplitPaneSelection() {
-  const main = $('main');
-  const pane = $('session-split-pane');
-  const frame = $('session-split-frame');
-  if (!main || !pane || !frame) return;
-
-  const activateLeft = (event) => {
-    if (event.target.closest('#sidebar-toggle, #landing-sidebar-toggle')) return;
-    _setActivePane('left');
-  };
-  main.addEventListener('pointerdown', activateLeft);
-  main.addEventListener('focusin', activateLeft);
-  pane.addEventListener('pointerdown', () => _setActivePane('right'));
-  frame.addEventListener('load', () => { pane.dataset.ready = 'true'; });
-  window.addEventListener('message', (event) => {
-    if (event.origin !== window.location.origin ||
-        event.source !== frame.contentWindow ||
-        event.data?.type !== 'hermes-split-pane-active') return;
-    _setActivePane('right');
-  });
-}
-
-export async function restoreSessionSplit() {
-  if (window.self !== window.top || window.innerWidth <= 768) return;
-  let storedValue = null;
-  try { storedValue = localStorage.getItem(LS_KEY_SPLIT_VIEW); } catch (e) {}
-  if (!storedValue) return;
-  if (storedValue === 'landing') {
-    openLandingInSplit(true);
-    return;
-  }
-  const exists = state.sessions.some(s => (s.id || s.session_id) === storedValue) || await adoptSession(storedValue);
-  if (exists) {
-    openSessionInSplit(storedValue, true);
-  } else {
-    try { localStorage.removeItem(LS_KEY_SPLIT_VIEW); } catch (e) {}
-  }
-}
-
-export function closeSessionSplit() {
-  const pane = $('session-split-pane');
-  const frame = $('session-split-frame');
-  if (!pane || !frame) return;
-  pane.classList.remove('open');
-  pane.setAttribute('aria-hidden', 'true');
-  frame.src = 'about:blank';
-  delete pane.dataset.ready;
-  document.body.classList.remove('session-split-open');
-  delete document.body.dataset.activePane;
-  try { localStorage.removeItem(LS_KEY_SPLIT_VIEW); } catch (e) {}
-  $('sidebar-toggle')?.focus();
-}
+// Set by panes.js: decides which tab a chat opens in and which chat is highlighted.
+let _router = null;
+export const setChatRouter = router => { _router = router; };
+// how: 'tab' = a new tab, 'beside' = another pane; otherwise the current tab.
+export const routeChat = (target, how) => !!_router?.open(target, how);
 
 export async function loadSessions() {
   try {
@@ -421,7 +323,7 @@ export async function adoptSession(id) {
 }
 
 export function initSessionStatus() {
-  if (window.self !== window.top) return;  // The split pane shares the top window's sidebar.
+  if (window.self !== window.top) return;  // A tab's iframe shares the top window's sidebar.
   let socket = null, retry = null, backoff = 1000;
   const connect = () => {
     clearTimeout(retry);
@@ -487,6 +389,8 @@ function _onMenu(action, sid) {
     if (title && title !== session.title) setSessionTitle(sid, title);
   } else if (action === 'pin') {
     toggleChatPin(sessionKey(session));
+  } else if (action === 'tab') {
+    routeChat(sid, 'tab');
   } else if (action === 'delete') {
     deleteSession(sid);
   }
@@ -551,7 +455,7 @@ function _openMenu(btn) {
     '<button type="button" class="popover-item ' + cls + '" role="menuitem" data-action="' + action + '"><span>' + label + '</span></button>';
   const session = state.sessions.find(s => s.id === sid);
   const project = session && state.organizer.projects[projectOf(sessionKey(session))];
-  menu.innerHTML = item('rename', '名前を変更') +
+  menu.innerHTML = (window.innerWidth > 600 ? item('tab', '新しいタブで開く') : '') + item('rename', '名前を変更') +
     item('pin', session && pinnedChats().includes(sessionKey(session)) ? 'ピン留めを外す' : 'ピン留め') +
     item('project', project ? 'プロジェクト: ' + escapeHtml(project.name) + ' ›' : 'プロジェクトに追加 ›') +
     '<div class="popover-sep"></div>' + item('delete', '削除', 'danger');
@@ -563,6 +467,10 @@ function _openMenu(btn) {
   btn.setAttribute('aria-expanded', 'true');
   menu.querySelector('.popover-item').focus();
 }
+
+// 'running', 'unread' or '' for any chat in the list, as of the last render.
+let _statusOf = () => '';
+export const chatStatus = id => _statusOf(id);
 
 export async function renderSessions(filterText = $('sidebar-search')?.value || '') {
   const el = $('session-list');
@@ -588,14 +496,16 @@ export async function renderSessions(filterText = $('sidebar-search')?.value || 
   }
 
   const seen = _syncSeen(state.sessions || []);
+  // The client set keeps chats this browser merely detached from; only the open one is current.
+  const running = new Set(_serverStreaming);
+  if (state.streamingSessions.has(state.activeSessionId)) running.add(state.activeSessionId);
+  const lastActive = new Map((state.sessions || []).map(s => [s.id, s.last_active || 0]));
+  _statusOf = id => running.has(id) ? 'running' : lastActive.get(id) > (seen[id] ?? -1) ? 'unread' : '';
+  _router?.changed?.();
   if (!sessionsToRender.length) {
     el.innerHTML = '<div class="empty-state">No chats</div>';
     return;
   }
-
-  // The client set keeps chats this browser merely detached from; only the open one is current.
-  const running = new Set(_serverStreaming);
-  if (state.streamingSessions.has(state.activeSessionId)) running.add(state.activeSessionId);
 
   const pinned = pinnedChats();
   const pinnedSet = new Set(pinned);
@@ -620,9 +530,10 @@ export async function renderSessions(filterText = $('sidebar-search')?.value || 
   // Search results stay fully visible so a match is never hidden in a folded group.
   const collapsed = filterText ? [] : _getCollapsedGroups();
 
+  const focusedId = _router?.focused ? _router.focused() : state.activeSessionId;
   const renderItem = (s) => {
     const sid = s.id || '';
-    const isActive = sid === state.activeSessionId;
+    const isActive = sid === focusedId;
     const status = running.has(sid) ? 'running'
       : !isActive && (s.last_active || 0) > (seen[sid] ?? -1) ? 'unread' : '';
     const statusLabel = { running: '実行中', unread: '未読' }[status];
@@ -692,12 +603,7 @@ export function filterSessions(text) {
 }
 
 export function createSession() {
-  if (document.body.classList.contains('session-split-open') &&
-      document.body.dataset.activePane === 'right') {
-    openLandingInSplit();
-    return;
-  }
-  showNewChat();
+  if (!routeChat('landing')) showNewChat();
 }
 
 export function showNewChat() {
@@ -721,11 +627,11 @@ export function showNewChat() {
 }
 
 export async function selectSession(id) {
-  if (document.body.classList.contains('session-split-open') &&
-      document.body.dataset.activePane === 'right') {
-    openSessionInSplit(id);
-    return;
-  }
+  if (!routeChat(id)) await selectHere(id);
+}
+
+// Open a chat in this document, whatever tab it belongs to.
+export async function selectHere(id) {
   if (id === state.activeSessionId) {
     closeSidebar();
     return;
@@ -755,6 +661,7 @@ export async function deleteSession(id) {
     _contentExtra = _contentExtra.filter(s => s.id !== id);
     _contentIds.delete(id);
     _adopted.delete(id);
+    _router?.deleted?.(id);
     if (state.activeSessionId === id) {
       state.dispatch({ type: 'SET_ACTIVE_SESSION', payload: null });
       document.dispatchEvent(new CustomEvent('session-deleted', { detail: { id } }));

@@ -13,7 +13,7 @@ async function setup(text, options = {}) {
   const { window, document } = parseHTML('<html><body><div id="landing-view"></div><textarea id="landing-input"></textarea><button id="landing-send-btn"></button><textarea id="chat-input"></textarea><button id="send-btn"></button><div id="chat-title"></div><div id="chat-messages"></div><div id="attachments"></div><div id="landing-attachments"></div><div id="connection-error"><span></span></div></body></html>');
   const $ = id => document.getElementById(id), calls = [], streams = [], events = [], frames = new Map(), drafts = new Map([['landing', text]]);
   $('landing-input').value = $('chat-input').value = text;
-  const storage = { saveDraft: (id, value) => drafts.set(id, value), clearDraft: id => drafts.delete(id), clearStreamingState() {} };
+  const storage = { landingKey: 'landing', saveDraft: (id, value) => drafts.set(id, value), clearDraft: id => drafts.delete(id), clearStreamingState() {} };
   const api = async (method, path, body) => {
     if (method === 'GET') return {};
     calls.push({ method, path, body: plain(body) });

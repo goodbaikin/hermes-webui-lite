@@ -119,31 +119,13 @@
 /* Landing view */
 #landing-view {
   display: none;
-  position: fixed;
-  top: 0; left: 0; right: 0; bottom: 0;
+  position: absolute;
+  inset: 0;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   z-index: 5;
   background: transparent;
-  transition: left 0.3s ease, width 0.3s ease;
-}
-
-/* Desktop: landing-view shifts right when sidebar is open (push layout) */
-@media (min-width: 1025px) {
-  #sidebar.open ~ #main #landing-view {
-    left: var(--sidebar-width);
-    width: calc(100% - var(--sidebar-width));
-    right: auto;
-  }
-}
-
-/* Keep the landing view inside the left chat pane while split view is open. */
-body.session-split-open #landing-view,
-body.session-split-open #sidebar.open ~ #main #landing-view {
-  position: absolute;
-  inset: 0;
-  width: auto;
 }
 
 #landing-view .landing-title {
@@ -205,7 +187,7 @@ body.session-split-open #sidebar.open ~ #main #landing-view {
 #landing-view .landing-input-box {
   display: flex;
   width: 100%;
-  max-width: 768px; min-width: 300px;
+  max-width: 768px; min-width: min(300px, 100%);
   background: transparent;
   border: none;
   border-bottom: 1px solid var(--border);
@@ -283,7 +265,7 @@ body.session-split-open #sidebar.open ~ #main #landing-view {
   margin-bottom: 8px;
   width: 100%;
   max-width: 768px;
-  min-width: 300px;
+  min-width: min(300px, 100%);
 }
 #landing-attachments .attachment {
   display: flex;

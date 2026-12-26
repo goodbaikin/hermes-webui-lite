@@ -16,6 +16,7 @@ const subscribers = [], timers = [], loads = [], errors = [], opened = [], event
 const state = { activeSessionId: 'parent', sessions: [{ id: 'parent' }], subscribe: fn => subscribers.push(fn) };
 const update = next => { const prev = { ...state }; Object.assign(state, next); subscribers.forEach(fn => fn(prev, state)); };
 const waiting = new Map();
+let routed = true;
 let server = { id: 'kid', message_count: 2, subagent: { running: true, parent_session_id: 'parent', parent_title: '親' } };
 const context = vm.createContext({ window, document, console, CustomEvent: window.CustomEvent,
   setTimeout: fn => timers.push(fn), clearTimeout: () => { timers.length = 0; },
@@ -32,7 +33,7 @@ synthetic('sidebar', {
     update({ sessions: [...state.sessions.filter(s => s.id !== id), structuredClone(server)] });
     return server;
   },
-  openSessionInSplit: id => opened.push('pane ' + id), selectSession: id => opened.push('here ' + id) });
+  routeChat: (id, how) => routed && !!opened.push(how + ' ' + id), selectSession: id => opened.push('here ' + id) });
 synthetic('steer', { waitingFor: () => waiting });
 document.addEventListener('steer-event', e => { events.push(e.detail.event); waiting.delete(e.detail.data.steer_id); });
 const mod = new vm.SourceTextModule(await readFile(new URL('../static/js/child-chat.js', import.meta.url), 'utf8'), { context });
@@ -43,9 +44,9 @@ const poll = async () => { const [fn] = timers.splice(0); await fn(); };
 
 initChildChat();
 assert.equal($('parent-crumb').hidden, true);
-window.innerWidth = 1133; openChild('kid');
-window.innerWidth = 744; openChild('kid');
-assert.deepEqual(opened, ['pane kid', 'here kid'], 'beside the parent when there is room');
+openChild('kid');
+routed = false; openChild('kid');
+assert.deepEqual(opened, ['beside kid', 'here kid'], 'beside the parent, or in place without panes');
 
 update({ activeSessionId: 'kid', sessions: [...state.sessions, structuredClone(server)] });
 assert.equal($('parent-crumb').hidden, false);

@@ -504,7 +504,7 @@ async function _sendMessageImpl(continuation = null) {
     if (state.activeSessionId && typeof storage !== 'undefined') {
       storage.clearDraft(state.activeSessionId);
     }
-    if (typeof storage !== 'undefined') storage.clearDraft('landing');
+    if (typeof storage !== 'undefined') storage.clearDraft(storage.landingKey);
   }
 
   // --- 3. Render assistant placeholder ---

@@ -29,6 +29,7 @@
   <link rel="stylesheet" href="/static/css/organizer.css?v={{VERSION}}">
   <link rel="stylesheet" href="/static/css/dashboard.css?v={{VERSION}}">
   <link rel="stylesheet" href="/static/css/review.css?v={{VERSION}}">
+  <link rel="stylesheet" href="/static/css/panes.css?v={{VERSION}}">
 </head>
 <body>
 <script>
@@ -77,6 +78,8 @@ if (new URLSearchParams(window.location.search).get('pane') === '1') {
 
 <div id="sidebar-overlay"></div>
 
+<!-- Tabs and panes (panes.js): #main shows one tab, iframes added here show the others -->
+<div id="workspace">
 <div id="main">
   <div id="chat-header">
     <div id="chat-header-left">
@@ -112,12 +115,11 @@ if (new URLSearchParams(window.location.search).get('pane') === '1') {
           <line x1="6" y1="16" x2="14" y2="16"></line>
         </svg>
       </button>
-      <button id="new-tab-btn" title="Open new chat in split view" aria-label="Open new chat in split view">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;">
-          <rect x="3" y="3" width="18" height="18" rx="2"></rect>
-          <line x1="12" y1="8" x2="12" y2="16"></line>
-          <line x1="8" y1="12" x2="16" y2="12"></line>
-        </svg>
+      <button class="pane-header-btn" data-pane-action="new" type="button" title="新しいタブ" aria-label="新しいタブ">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+      </button>
+      <button class="pane-header-btn" data-pane-action="split" type="button" title="画面を分割" aria-label="画面を分割">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"></rect><line x1="12" y1="4" x2="12" y2="20"></line></svg>
       </button>
     </div>
   </div>
@@ -138,13 +140,14 @@ if (new URLSearchParams(window.location.search).get('pane') === '1') {
         </button>
         <span id="landing-chat-title">Hermes</span>
       </div>
-      <button id="landing-new-tab-btn" title="Open new chat in split view" aria-label="Open new chat in split view">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;">
-          <rect x="3" y="3" width="18" height="18" rx="2"></rect>
-          <line x1="12" y1="8" x2="12" y2="16"></line>
-          <line x1="8" y1="12" x2="16" y2="12"></line>
-        </svg>
-      </button>
+      <div id="landing-header-right">
+        <button class="pane-header-btn" data-pane-action="new" type="button" title="新しいタブ" aria-label="新しいタブ">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+        </button>
+        <button class="pane-header-btn" data-pane-action="split" type="button" title="画面を分割" aria-label="画面を分割">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"></rect><line x1="12" y1="4" x2="12" y2="20"></line></svg>
+        </button>
+      </div>
     </div>
     <div class="landing-content">
       <div class="landing-title">What can I help with?</div>
@@ -236,11 +239,10 @@ if (new URLSearchParams(window.location.search).get('pane') === '1') {
   </div>
 </div>
 
-<!-- Secondary session pane — same app in an isolated browsing context -->
-<div id="session-split-pane" aria-hidden="true">
-  <button id="session-split-close" title="Close split view" aria-label="Close split view">×</button>
-  <iframe id="session-split-frame" title="Secondary chat session"></iframe>
+<div id="pane-ring" aria-hidden="true" hidden></div>
+<div id="pane-drop" aria-hidden="true" hidden></div>
 </div>
+<div id="pane-ghost" aria-hidden="true" hidden></div>
 
 <!-- Terminal panel (xterm.js) — right side split, single terminal -->
 <div id="terminal-panel">
@@ -344,7 +346,8 @@ if (new URLSearchParams(window.location.search).get('pane') === '1') {
     "find-panel": "/static/js/find-panel.js?v={{VERSION}}",
     "steer": "/static/js/steer.js?v={{VERSION}}",
     "review": "/static/js/review.js?v={{VERSION}}",
-    "child-chat": "/static/js/child-chat.js?v={{VERSION}}"
+    "child-chat": "/static/js/child-chat.js?v={{VERSION}}",
+    "panes": "/static/js/panes.js?v={{VERSION}}"
   }
 }
 </script>

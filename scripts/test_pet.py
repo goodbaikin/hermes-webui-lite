@@ -32,7 +32,7 @@ def test_pet_can_be_disabled():
 
 def test_pet_respects_motion_preference():
     assert "@media (prefers-reduced-motion: reduce)" in CSS
-    assert "body.session-split-open #hermes-pet" in CSS
+    assert "body.split-pane-mode.panes-split #hermes-pet" in CSS
 
 
 if __name__ == "__main__":

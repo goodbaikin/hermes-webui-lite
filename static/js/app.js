@@ -2,7 +2,7 @@ import { $, escapeHtml, formatMarkdown, debounce, applyHighlight, hideConnection
 import { api } from 'api';
 import { state } from 'store';
 import { streamClient } from 'stream';
-import { toggleSidebar, closeSidebar, closeSessionSplit, initSplitPaneSelection, openLandingInSplit, persistSplitSession, restoreSessionSplit, renderSessions, selectSession, deleteSession, createSession, filterSessions, getSidebarState, loadSessions, toggleProfileFilterDropdown, closeProfileFilterDropdown, initProfileFilter, initSidebarResize, initSessionStatus, setSessionTitle, adoptSession } from 'sidebar';
+import { toggleSidebar, closeSidebar, renderSessions, selectSession, deleteSession, createSession, filterSessions, getSidebarState, loadSessions, toggleProfileFilterDropdown, closeProfileFilterDropdown, initProfileFilter, initSidebarResize, initSessionStatus, setSessionTitle, adoptSession } from 'sidebar';
 import { hideLandingView, showLandingView } from 'views';
 import { loadMessages, clearMessages } from 'messages';
 import { handleKeydown, handleFiles, renderAttachments, removeAttachment, updateSendButton, abortStreaming, onSendButtonClick, resetInputHeight, setLandingLoading, onLandingSend, sendMessage, handlePaste, pollSessionUsage } from 'input';
@@ -27,6 +27,7 @@ import { initFindPanel } from 'find-panel';
 import { initSteer } from 'steer';
 import { initReview } from 'review';
 import { initChildChat } from 'child-chat';
+import { initPanes, isFocusedView, panesReady } from 'panes';
 
 // ============================================================================
 // SERVER-CLIENT SYNC — WebSocket invalidation plus periodic fallback snapshots.
@@ -200,7 +201,6 @@ state.subscribe((oldState, newState, action) => {
     if (oldState.activeSessionId) streamClient.disconnect(oldState.activeSessionId);
     const id = newState.activeSessionId;
     if (id) {
-      persistSplitSession(id);
       _sessionLoad = _handleSessionSwitch(id);
     }
   }
@@ -295,17 +295,20 @@ document.addEventListener('show-landing', () => {
   showLandingView();
   // Reset landing loading overlay
   setLandingLoading(false);
-  // Restore landing draft
+  restoreLandingDraft();
+});
+
+function restoreLandingDraft() {
   const landingInput = document.getElementById('landing-input');
   if (landingInput && typeof storage !== 'undefined') {
-    const draft = storage.loadDraft('landing');
+    const draft = storage.loadDraft(storage.landingKey);
     landingInput.value = draft || '';
     landingInput.style.height = 'auto';
     landingInput.style.height = Math.min(landingInput.scrollHeight, 200) + 'px';
     const btn = document.getElementById('landing-send-btn');
     if (btn) btn.disabled = !landingInput.value.trim() && state.attachments.length === 0;
   }
-});
+}
 
 document.addEventListener('sessions-need-refresh', () => {
   loadSessions();
@@ -408,6 +411,7 @@ document.addEventListener('DOMContentLoaded', async function() {
     initSteer();
     initReview();
     initChildChat();
+    const start = initPanes();
     // Initialize connection manager
     if (typeof connection !== 'undefined' && connection.init) {
       connection.init();
@@ -430,12 +434,8 @@ document.addEventListener('DOMContentLoaded', async function() {
     await loadSessions();
     migrateLocalChatPins();
 
-    const forceLanding = document.body.classList.contains('split-pane-mode') &&
-      new URLSearchParams(location.search).get('landing') === '1';
-    const startHome = location.hash === '#home';
-    const lastSessionId = forceLanding || startHome
-      ? null
-      : location.hash.substring(1) || localStorage.getItem('activeSessionId');
+    const startHome = start === 'home';
+    const lastSessionId = startHome || start === 'landing' ? null : start;
     if (lastSessionId) {
       const found = state.sessions.find(s => s.id === lastSessionId) || await adoptSession(lastSessionId);
       if (found) {
@@ -454,6 +454,8 @@ document.addEventListener('DOMContentLoaded', async function() {
       showLandingView();
       if (startHome) showHome();
     }
+    restoreLandingDraft();
+    panesReady();
 
     // Session selection owns restoration. Do not race it with a second startup
     // snapshot or revive an unrelated localStorage stream from another tab.
@@ -489,34 +491,11 @@ document.addEventListener('DOMContentLoaded', async function() {
     // Wire event listeners
     $('send-btn').addEventListener('click', onSendButtonClick);
     $('steer-btn').addEventListener('click', () => sendMessage());
-    initSplitPaneSelection();
-
-    if (document.body.classList.contains('split-pane-mode')) {
-      window.addEventListener('message', (event) => {
-        if (event.origin !== window.location.origin || event.source !== window.parent) return;
-        if (event.data?.type === 'hermes-split-open-session' &&
-            typeof event.data.sessionId === 'string' && event.data.sessionId) {
-          selectSession(event.data.sessionId);
-        } else if (event.data?.type === 'hermes-split-open-landing') {
-          createSession();
-        }
-      });
-    }
 
     // New chat button
     const newChatBtn = $('new-chat-btn');
     if (newChatBtn) {
       newChatBtn.addEventListener('click', createSession);
-    }
-
-    ['new-tab-btn', 'landing-new-tab-btn'].forEach(id => {
-      const btn = $(id);
-      if (btn) btn.addEventListener('click', () => openLandingInSplit());
-    });
-
-    const splitCloseBtn = $('session-split-close');
-    if (splitCloseBtn) {
-      splitCloseBtn.addEventListener('click', closeSessionSplit);
     }
 
     const input = $('chat-input');
@@ -601,15 +580,9 @@ document.addEventListener('DOMContentLoaded', async function() {
     // Desktop: close sidebar when clicking outside (overlay is hidden on desktop)
     document.addEventListener('click', function(e) {
       if (state.sidebarOpen && window.innerWidth >= 1025) {
-        const sidebar = $('sidebar');
-        const toggle = $('sidebar-toggle');
-        const landingToggle = $('landing-sidebar-toggle');
-        if (sidebar && !sidebar.contains(e.target) &&
-            toggle && !toggle.contains(e.target) &&
-            landingToggle && !landingToggle.contains(e.target) &&
-            !$('home-sidebar-toggle').contains(e.target)) {
-          closeSidebar();
-        }
+        // The path is fixed at dispatch: a click may already have redrawn a tab bar.
+        const inside = '#sidebar, #sidebar-toggle, #landing-sidebar-toggle, #home-sidebar-toggle, .pane-bar, .pane-divider';
+        if (!e.composedPath().some(el => el.matches?.(inside))) closeSidebar();
       }
     });
 
@@ -640,11 +613,19 @@ document.addEventListener('DOMContentLoaded', async function() {
         }
       });
       scrollObserver.observe(chatMessages, { childList: true, subtree: true, characterData: true });
+      // Resizing a pane rewraps the text; a reader at the end stays there.
+      const sizeOf = () => chatMessages.clientWidth + 'x' + chatMessages.clientHeight;
+      let settledSize = sizeOf();
+      new ResizeObserver(() => {
+        if (shouldAutoScroll) chatMessages.scrollTop = chatMessages.scrollHeight;
+        settledSize = sizeOf();
+      }).observe(chatMessages);
 
       // Infinite scroll: load older messages when scrolling near top
       let _scrollDebounce;
       chatMessages.addEventListener('scroll', function() {
-        shouldAutoScroll = chatMessages.scrollHeight - chatMessages.scrollTop - chatMessages.clientHeight < 100;
+        // A scroll event amid a resize is not the reader moving.
+        if (sizeOf() === settledSize) shouldAutoScroll = chatMessages.scrollHeight - chatMessages.scrollTop - chatMessages.clientHeight < 100;
         clearTimeout(_scrollDebounce);
         _scrollDebounce = setTimeout(() => {
           if (chatMessages.scrollTop < 100) {
@@ -769,9 +750,9 @@ document.addEventListener('DOMContentLoaded', async function() {
         this.style.height = (newHeight > 24 ? newHeight : 24) + 'px';
         const btn = document.getElementById('landing-send-btn');
         if (btn) btn.disabled = !this.value.trim() && state.attachments.length === 0;
-        // Save landing draft (use 'landing' as session id)
+        // Save landing draft
         if (typeof storage !== 'undefined') {
-          storage.saveDraft('landing', this.value);
+          storage.saveDraft(storage.landingKey, this.value);
         }
       });
       landingInput.addEventListener('paste', handlePaste);
@@ -805,13 +786,13 @@ document.addEventListener('DOMContentLoaded', async function() {
       pollSessionUsage(state.activeSessionId);
     }
 
-    input.focus();
+    if (isFocusedView()) input.focus();
     document.body.style.visibility = 'visible';
 
     // Initialize theme picker
     initThemePicker();
-
-    restoreSessionSplit();
+    // Settings changed in the top window apply to its tabs too.
+    window.addEventListener('storage', e => { if (/^hermes_settings_(theme|pattern)$/.test(e.key)) initThemePicker(); });
 
     // Terminal toggle button — use dynamic import as fallback for module loading issues
     const terminalToggleBtn = document.getElementById('terminal-toggle-btn');

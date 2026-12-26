@@ -1,7 +1,7 @@
 // Home: what needs attention, what was used, what is running and what is left, on one page.
 import { $, escapeHtml as esc, formatMarkdown } from 'utils';
 import { state } from 'store';
-import { selectSession, showNewChat } from 'sidebar';
+import { routeChat, selectSession, showNewChat } from 'sidebar';
 import { LABELS, gauge, level, remaining, time } from 'usage-limits';
 import { loadUsage, pickUsage, renderUsage } from 'usage-report';
 
@@ -196,6 +196,7 @@ async function act({ action, id, name, profile }) {
 export function showHome() {
   home.hidden = false;
   document.body.classList.add('home-open');
+  document.dispatchEvent(new Event('home-shown'));
   $('dash-note').textContent = '';
   load();
   clearInterval(timer);
@@ -210,13 +211,15 @@ function hideHome() {
   version++;
 }
 
+export function openHome() {
+  showNewChat(); // Leaves the open chat like New chat does; its run keeps going on the server.
+  history.replaceState(null, '', '#home');
+  showHome();
+}
+
 export function initDashboard() {
   home = $('home-view');
-  $('home-btn').addEventListener('click', () => {
-    showNewChat(); // Leaves the open chat like New chat does; its run keeps going on the server.
-    history.replaceState(null, '', '#home');
-    showHome();
-  });
+  $('home-btn').addEventListener('click', () => { if (!routeChat('home')) openHome(); });
   document.addEventListener('show-landing', hideHome);
   state.subscribe((before, after) => { if (after.activeSessionId && before.activeSessionId !== after.activeSessionId) hideHome(); });
   $('dash-refresh').addEventListener('click', () => load(true));

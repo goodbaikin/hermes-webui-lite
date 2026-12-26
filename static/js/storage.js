@@ -7,6 +7,9 @@ const DRAFT_TTL = 24 * 60 * 60 * 1000;  // 24時間
 const STREAMING_TTL = 30 * 60 * 1000;     // 30分 (resume.jsと統一)
 
 export const storage = {
+  // Each tab keeps its own unsent new-chat text; panes.js sets the key.
+  landingKey: 'landing',
+
   // --- Drafts (localStorage) ---
   saveDraft(sessionId, text) {
     try {

@@ -1,5 +1,5 @@
 #hermes-pet {
-  position: fixed;
+  position: absolute;
   right: 20px;
   bottom: 88px;
   z-index: 190;
@@ -11,12 +11,8 @@
 }
 
 #hermes-pet[hidden],
-body.split-pane-mode #hermes-pet {
+body.split-pane-mode.panes-split #hermes-pet {
   display: none;
-}
-
-body.session-split-open #hermes-pet {
-  right: calc(50% + 20px);
 }
 
 .pet-bubble {
