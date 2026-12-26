@@ -31,10 +31,13 @@ async def main():
             assert body['nodes'] == [{'nodeId': 'main', 'platform': 'windows'}]
             assert 'Authorization' not in response.headers
             assert (await client.post('/v1/nodes', json={})).status == 405
+            host = await (await client.get('/api/webui/host')).json()
+            assert host['cpus'] >= 1 and 0 < host['memory']['available'] <= host['memory']['total']
+            assert 0 < host['disk']['free'] <= host['disk']['total']
             status = 503
             assert (await client.get('/v1/nodes')).status == 503
     assert calls == ['/v1/nodes', '/v1/nodes']
-    print('PASS real Web UI proxy: GET /v1/nodes, server-side auth, no write route, upstream errors')
+    print('PASS real Web UI proxy: local host stats, GET /v1/nodes, server-side auth, no write route, upstream errors')
 
 
 if __name__ == '__main__':

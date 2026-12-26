@@ -4,6 +4,7 @@ import asyncio
 import json
 import os
 import logging
+import shutil
 import time
 import uuid
 from pathlib import Path
@@ -1594,6 +1595,19 @@ async def health(request):
         "api_reachable": api_ok
     })
 
+async def handle_host(request):
+    """GET /api/webui/host -- load, memory and disk of the machine running this server."""
+    memory = dict(line.split(":", 1) for line in Path("/proc/meminfo").read_text().splitlines())
+    disk = shutil.disk_usage("/")
+    return web.json_response({
+        "cpus": os.cpu_count(),
+        "load": os.getloadavg()[0],
+        "memory": {name: int(memory[key].split()[0]) * 1024
+                   for name, key in (("total", "MemTotal"), ("available", "MemAvailable"))},
+        "disk": {"total": disk.total, "free": disk.free},
+    })
+
+
 # ============================================================================
 # App Setup
 # ============================================================================
@@ -1677,6 +1691,7 @@ def create_app():
     application.router.add_get("/api/sessions/{session_id}/stream-state", handle_stream_state)
     application.router.add_post("/api/sessions/{session_id}/stream-state", handle_update_stream_state)
     application.router.add_get("/api/streaming-sessions", handle_streaming_sessions)
+    application.router.add_get("/api/webui/host", handle_host)
     organizer.add_routes(application.router)
     application.router.add_get("/v1/nodes", proxy)
     application.router.add_get("/api/{path:.*}", proxy)

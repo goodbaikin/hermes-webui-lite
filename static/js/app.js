@@ -20,7 +20,7 @@ import { resumeInit, resumeFromBFCache, restartStream } from 'resume';
 import { notify } from 'notify';
 import { initPet } from 'pet';
 import { initSubagents } from 'subagents';
-import { initNodes } from 'nodes';
+import { initDashboard } from 'dashboard';
 import { initConversationUI } from 'conversation-ui';
 import { initOrganizer, togglePin, chatKey, sessionKey, projectOf, setChatProject, migrateLocalChatPins } from 'organizer';
 import { initFindPanel } from 'find-panel';
@@ -396,7 +396,7 @@ document.addEventListener('session-title-updated', (e) => {
 document.addEventListener('DOMContentLoaded', async function() {
   try {
     initSubagents();
-    initNodes();
+    initDashboard();
     initSidebarResize();
     initSessionStatus();
     initConversationUI();

@@ -7,7 +7,7 @@ import { getCurrentSessionModelSelection } from 'session-model-picker';
 
 let initialized = false, timer = null;
 const esc = value => escapeHtml(String(value ?? ''));
-const LABELS = { Session: '5h', 'Current session': '5h', Weekly: '7d', 'Current week': '7d' };
+export const LABELS = { Session: '5h', 'Current session': '5h', Weekly: '7d', 'Current week': '7d' };
 
 function landingQuery() {
   const params = new URLSearchParams({ profile: state.currentProfile || 'default' });
@@ -37,21 +37,21 @@ function windows(view) {
   return (view.data?.windows || []).filter(window => window && typeof window === 'object')
     .map(window => ({ ...window, label: LABELS[window.label] || window.label }));
 }
-function remaining(window) {
+export function remaining(window) {
   const used = window.used_percent;
   return typeof used === 'number' && Number.isFinite(used) && used >= 0 && used <= 100
     ? Math.round(100 - used) : null;
 }
-function level(left) {
+export function level(left) {
   return left <= 10 ? 'bad' : left <= 30 ? 'warn' : 'good';
 }
-function time(value) {
+export function time(value) {
   const date = value ? new Date(value) : null;
   if (!date || !Number.isFinite(date.getTime())) return '—';
   const pad = n => String(n).padStart(2, '0');
   return `${date.getMonth() + 1}/${date.getDate()} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
-function gauge(left) {
+export function gauge(left) {
   return `<span class="usage-bar" aria-hidden="true"><i style="width:${left}%"></i></span>`;
 }
 

@@ -400,7 +400,7 @@ body.theme-light .new-chat-icon { color: #fff; }
 }
 #settings-trigger svg { width: 16px; height: 16px; flex-shrink: 0; }
 #settings-trigger:hover, #settings-trigger:focus-visible { background: color-mix(in srgb, var(--text) 5%, transparent); color: var(--text); }
-#nodes-trigger { width: auto; flex: 1; }
+#dashboard-trigger { width: auto; flex: 1; }
 @media (max-width: 600px) {
   #project-btn #project-btn-label { display: none; }
   #project-crumb .header-popover { left: 0; right: auto; }
