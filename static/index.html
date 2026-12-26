@@ -29,6 +29,7 @@
   <link rel="stylesheet" href="/static/css/organizer.css?v={{VERSION}}">
   <link rel="stylesheet" href="/static/css/dashboard.css?v={{VERSION}}">
   <link rel="stylesheet" href="/static/css/review.css?v={{VERSION}}">
+  <link rel="stylesheet" href="/static/css/live-panel.css?v={{VERSION}}">
   <link rel="stylesheet" href="/static/css/panes.css?v={{VERSION}}">
 </head>
 <body>
@@ -216,6 +217,11 @@ if (new URLSearchParams(window.location.search).get('pane') === '1') {
   <button id="scroll-latest" type="button" aria-label="最新のメッセージへ移動" hidden>↓ 最新へ</button>
   <div id="input-area">
     <div id="input-wrapper">
+      <section id="live-panel" aria-label="いま動いているもの" hidden>
+        <form id="live-question" aria-label="エージェントからの質問" hidden></form>
+        <div id="live-todos"></div>
+        <div id="live-jobs"></div>
+      </section>
       <div id="steer-queue" role="status" hidden></div>
       <div id="attachments"></div>
       <div id="input-box">
@@ -346,6 +352,7 @@ if (new URLSearchParams(window.location.search).get('pane') === '1') {
     "find-panel": "/static/js/find-panel.js?v={{VERSION}}",
     "steer": "/static/js/steer.js?v={{VERSION}}",
     "review": "/static/js/review.js?v={{VERSION}}",
+    "live-panel": "/static/js/live-panel.js?v={{VERSION}}",
     "child-chat": "/static/js/child-chat.js?v={{VERSION}}",
     "panes": "/static/js/panes.js?v={{VERSION}}"
   }

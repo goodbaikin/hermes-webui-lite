@@ -60,6 +60,7 @@ _BUFFER_DIR = Path(os.environ.get("WEBUI_BUFFER_DIR", Path.home() / ".hermes" / 
 _BUFFER_DIR.mkdir(parents=True, exist_ok=True)
 
 _STREAM_STATE_TTL = 600  # 10 minutes
+_QUESTION_STATE_TTL = 2400  # a run that waits for the user is silent for up to 30 minutes
 _MAX_STREAM_ITEMS = 2000  # Max items per session to prevent memory bloat
 _MAX_PARTIAL_RESPONSE_LEN = 100000  # Max chars for partial_response (100KB)
 _MAX_SSE_BUFFER_SIZE = 100  # In-memory cache: only recent events for fast path
@@ -69,6 +70,17 @@ _streaming_states = {}
 _sse_event_buffers = {}
 _session_watchers = {}
 _list_watchers = set()
+
+
+def _state_expired(state, now):
+    ttl = _QUESTION_STATE_TTL if state.get("asking") else _STREAM_STATE_TTL
+    return now - state.get("updated_at", 0) > ttl
+
+
+def _notify_list_changed():
+    for queue in _list_watchers:
+        if queue.empty():
+            queue.put_nowait(None)
 
 
 def _notify_session_changed(session_id):
@@ -89,7 +101,9 @@ async def websocket_sessions_status(request):
     async def publish():
         while not ws.closed:
             await queue.get()
-            await ws.send_json({'streaming': _get_all_streaming_sessions()})
+            streaming = _get_all_streaming_sessions()
+            asking = [sid for sid in streaming if _streaming_states.get(sid, {}).get("asking")]
+            await ws.send_json({'streaming': streaming, 'asking': asking})
 
     task = asyncio.create_task(publish())
     try:
@@ -207,7 +221,7 @@ def _clear_sse_buffer(session_id):
     _sse_event_buffers.pop(session_id, None)
 
 
-def _set_streaming_state(session_id, run_id=None, partial_response=None, tool_cards=None, user_message=None, is_streaming=True, stream_items=None, notice=None):
+def _set_streaming_state(session_id, run_id=None, partial_response=None, tool_cards=None, user_message=None, is_streaming=True, stream_items=None, notice=None, asking=False):
     """Update streaming state for a session (write JSON file)."""
     now = time.time()
     state = {
@@ -216,6 +230,7 @@ def _set_streaming_state(session_id, run_id=None, partial_response=None, tool_ca
         "tool_cards": tool_cards or [],
         "user_message": user_message or "",
         "notice": notice or "",
+        "asking": asking,
         "started_at": now,
         "updated_at": now,
         "is_streaming": is_streaming,
@@ -250,7 +265,7 @@ def _get_streaming_state(session_id):
     # Check in-memory cache first (fast path)
     state = _streaming_states.get(session_id)
     if state is not None:
-        if time.time() - state.get("updated_at", 0) > _STREAM_STATE_TTL:
+        if _state_expired(state, time.time()):
             _streaming_states.pop(session_id, None)
             _clear_streaming_state(session_id)
             return None
@@ -266,7 +281,7 @@ def _get_streaming_state(session_id):
             state = json.load(f)
         finally:
             fcntl.flock(f.fileno(), fcntl.LOCK_UN)
-    if time.time() - state.get("updated_at", 0) > _STREAM_STATE_TTL:
+    if _state_expired(state, time.time()):
         _clear_streaming_state(session_id)
         return None
     _streaming_states[session_id] = state
@@ -286,7 +301,7 @@ def _get_all_streaming_sessions():
     stale = []
     # Check in-memory first
     for sid, state in list(_streaming_states.items()):
-        if now - state.get("updated_at", 0) > _STREAM_STATE_TTL:
+        if _state_expired(state, now):
             stale.append(sid)
         elif state.get("is_streaming", False):
             streaming.append(sid)
@@ -306,7 +321,7 @@ def _get_all_streaming_sessions():
                         state = json.load(f)
                     finally:
                         fcntl.flock(f.fileno(), fcntl.LOCK_UN)
-                if now - state.get("updated_at", 0) > _STREAM_STATE_TTL:
+                if _state_expired(state, now):
                     path.unlink()
                     continue
                 if state.get("is_streaming", False):
@@ -353,6 +368,10 @@ def _update_streaming_from_sse_event(session_id, event_name, event_data):
         if event_name.startswith("steer."):
             stream_items.append({"type": "steer", "event": event_name[len("steer."):],
                                  "steer_id": parsed.get("steer_id", ""), "text": parsed.get("text", "")})
+        if event_name.startswith("question."):
+            state["asking"] = event_name == "question.asked"
+            if not state["asking"]:
+                stream_items.append({"type": "question", **{key: parsed.get(key) for key in ("questions", "answers", "outcome")}})
         # Track tool cards
         if event_name == "tool.started":
             tool_cards = state.get("tool_cards", [])
@@ -411,7 +430,10 @@ def _update_streaming_from_sse_event(session_id, event_name, event_data):
             is_streaming=state.get("is_streaming"),
             stream_items=state.get("stream_items"),
             notice=state.get("notice"),
+            asking=state.get("asking", False),
         )
+        if event_name.startswith("question."):
+            _notify_list_changed()
     except (json.JSONDecodeError, Exception):
         pass
 
@@ -1739,7 +1761,7 @@ def _cleanup_old_buffers():
     # Clean in-memory caches
     expired_sessions = []
     for sid, state in list(_streaming_states.items()):
-        if now - state.get("updated_at", 0) > _STREAM_STATE_TTL:
+        if _state_expired(state, now):
             expired_sessions.append(sid)
     for sid in expired_sessions:
         _streaming_states.pop(sid, None)
@@ -1749,7 +1771,7 @@ def _cleanup_old_buffers():
         for path in _BUFFER_DIR.glob("*.state"):
             try:
                 mtime = path.stat().st_mtime
-                if now - mtime > _STREAM_STATE_TTL:
+                if path.stem not in _streaming_states and now - mtime > _STREAM_STATE_TTL:
                     path.unlink()
                     events_path = path.with_suffix(".events")
                     if events_path.exists():

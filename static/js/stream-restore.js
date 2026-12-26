@@ -1,8 +1,8 @@
 // ============================================================================
 // STREAM-RESTORE — ストリーミング状態からDOMを復元する共通ヘルパー
 // ============================================================================
-import { appendReasoningDelta, appendToolArgumentsDelta, appendToolBlock, appendSteerNote, findRunningToolCard, completeToolCard, resetToolHud } from 'stream-ui';
-import { renderMessage, renderNotice } from 'messages';
+import { appendReasoningDelta, appendToolArgumentsDelta, appendToolBlock, appendNote, appendSteerNote, findRunningToolCard, completeToolCard, resetToolHud } from 'stream-ui';
+import { answersOf, renderAnswers, renderMessage, renderNotice } from 'messages';
 import { escapeHtml, formatMarkdown } from 'utils';
 
 /**
@@ -132,6 +132,9 @@ export function restoreStreamingDOM(chatEl, streamState) {
       } else if (item.type === 'steer' && item.event === 'delivered') {
         flushText();
         appendSteerNote(contentEl, item.text);
+      } else if (item.type === 'question') {
+        flushText();
+        appendNote(contentEl, renderAnswers(answersOf(item)));
       } else if (item.type === 'tool') {
         if (item.event === 'started') {
           flushText();

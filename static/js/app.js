@@ -25,6 +25,7 @@ import { initConversationUI } from 'conversation-ui';
 import { initOrganizer, togglePin, chatKey, sessionKey, projectOf, setChatProject, migrateLocalChatPins } from 'organizer';
 import { initFindPanel } from 'find-panel';
 import { initSteer } from 'steer';
+import { initLivePanel } from 'live-panel';
 import { initReview } from 'review';
 import { initChildChat } from 'child-chat';
 import { initPanes, isFocusedView, panesReady } from 'panes';
@@ -401,6 +402,7 @@ document.addEventListener('session-title-updated', (e) => {
 // ============================================================================
 document.addEventListener('DOMContentLoaded', async function() {
   try {
+    initLivePanel();
     initSubagents();
     initDashboard();
     initSidebarResize();

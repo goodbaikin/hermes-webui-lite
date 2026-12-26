@@ -160,6 +160,11 @@ class StreamClient {
         document.dispatchEvent(new CustomEvent('steer-event', { detail: { sessionId: this.sessionId, event, data } }));
         break;
 
+      case 'question.asked':
+      case 'question.closed':
+        document.dispatchEvent(new CustomEvent('live-event', { detail: { sessionId: this.sessionId, event, data } }));
+        break;
+
       case 'assistant.delta':
         if (data && data.delta !== undefined && cb.onChunk) {
           cb.onChunk(data.delta);
@@ -197,6 +202,7 @@ class StreamClient {
         break;
 
       case 'tool.completed':
+        document.dispatchEvent(new CustomEvent('live-event', { detail: { sessionId: this.sessionId, event, data } }));
         if (cb.onToolCompleted && data.tool_name && data.tool_name.trim()) {
           cb.onToolCompleted({
             toolCallId: data.tool_call_id || '',

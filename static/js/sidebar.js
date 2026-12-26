@@ -260,6 +260,7 @@ export async function loadSessions() {
 
 // Runs started from any browser, pushed by the WebUI server on start and end.
 let _serverStreaming = new Set();
+let _asking = new Set(); // of those, the ones waiting for the user's answer
 const _rerender = () => renderSessions($('sidebar-search')?.value || '');
 
 // Chats whose messages match the sidebar search, found by the API's full-text search.
@@ -333,7 +334,9 @@ export function initSessionStatus() {
     ws.onmessage = (event) => {
       backoff = 1000;
       let next;
-      try { next = new Set(JSON.parse(event.data).streaming || []); } catch (e) { return; }
+      try { next = JSON.parse(event.data); } catch (e) { return; }
+      _asking = new Set(next.asking);
+      next = new Set(next.streaming);
       const finished = [..._serverStreaming].some(id => !next.has(id));
       _serverStreaming = next;
       // A finished run moved last_active: refetch so it can turn unread.
@@ -468,7 +471,7 @@ function _openMenu(btn) {
   menu.querySelector('.popover-item').focus();
 }
 
-// 'running', 'unread' or '' for any chat in the list, as of the last render.
+// 'asking', 'running', 'unread' or '' for any chat in the list, as of the last render.
 let _statusOf = () => '';
 export const chatStatus = id => _statusOf(id);
 
@@ -500,7 +503,7 @@ export async function renderSessions(filterText = $('sidebar-search')?.value || 
   const running = new Set(_serverStreaming);
   if (state.streamingSessions.has(state.activeSessionId)) running.add(state.activeSessionId);
   const lastActive = new Map((state.sessions || []).map(s => [s.id, s.last_active || 0]));
-  _statusOf = id => running.has(id) ? 'running' : lastActive.get(id) > (seen[id] ?? -1) ? 'unread' : '';
+  _statusOf = id => running.has(id) ? (_asking.has(id) ? 'asking' : 'running') : lastActive.get(id) > (seen[id] ?? -1) ? 'unread' : '';
   _router?.changed?.();
   if (!sessionsToRender.length) {
     el.innerHTML = '<div class="empty-state">No chats</div>';
@@ -534,14 +537,15 @@ export async function renderSessions(filterText = $('sidebar-search')?.value || 
   const renderItem = (s) => {
     const sid = s.id || '';
     const isActive = sid === focusedId;
-    const status = running.has(sid) ? 'running'
+    const status = running.has(sid) ? _statusOf(sid)
       : !isActive && (s.last_active || 0) > (seen[sid] ?? -1) ? 'unread' : '';
-    const statusLabel = { running: '実行中', unread: '未読' }[status];
+    const statusLabel = { asking: '返答待ち', running: '実行中', unread: '未読' }[status];
     const title = escapeHtml(s.title || 'New chat');
     return '<div class="session-item ' + (isActive ? 'active' : '') + ' ' + status + '" data-sid="' + sid + '">' +
       '<div class="session-item-left">' +
         '<span class="session-status"' + (status ? ' data-status="' + status + '" title="' + statusLabel + '" role="img" aria-label="' + statusLabel + '"' : '') + '></span>' +
         '<span class="session-title">' + title + '</span>' +
+        (status === 'asking' ? '<span class="session-asking">返答待ち</span>' : '') +
       '</div>' +
       '<div class="session-item-right">' +
         (pinnedSet.has(sessionKey(s)) && projectOf(sessionKey(s)) ? '<svg class="session-pinned-mark" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" role="img" aria-label="ピン留め"><path d="M12 17v5" stroke="currentColor" stroke-width="2"></path><path d="M9 10.8V4h6v6.8l3 3.2v2H6v-2z"></path></svg>' : '') +

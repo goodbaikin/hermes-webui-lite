@@ -363,6 +363,9 @@ body.theme-light .new-chat-icon { color: #fff; }
 .session-status { width: 7px; height: 7px; flex-shrink: 0; margin: 0 5px 0 1px; border-radius: 50%; }
 .session-status[data-status="unread"] { background: var(--accent); }
 .session-status[data-status="running"] { box-shadow: inset 0 0 0 1.5px var(--accent); animation: dotPulse 1.2s ease-in-out infinite; }
+.session-status[data-status="asking"] { background: var(--status-warn); }
+.session-asking { flex-shrink: 0; margin-left: 8px; color: var(--status-warn); font-size: 11px; font-weight: 600; }
+.session-item.asking .session-time { display: none; }
 .session-item.unread .session-title { color: var(--text); font-weight: 600; }
 .session-menu-btn {
   display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; margin: -4px -4px -4px 0;

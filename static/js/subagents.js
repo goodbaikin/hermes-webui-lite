@@ -41,7 +41,8 @@ export function initSubagents() {
   function render() {
     trigger.disabled = !sessionId;
     trigger.dataset.empty = String(rows.size === 0);
-    const running = [...rows.values()].filter(active).length;
+    const working = [...rows.values()].filter(active), running = working.length;
+    document.dispatchEvent(new CustomEvent('subagents-changed', { detail: { running: working } }));
     trigger.textContent = running ? `子エージェント ${running}・動作中` : `子エージェント ${rows.size}`;
     if (!opened) return;
     const focused = document.activeElement?.dataset.subagentId;

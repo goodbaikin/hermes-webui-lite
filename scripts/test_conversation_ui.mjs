@@ -76,6 +76,28 @@ const { renderMessage } = await imports('messages');
     box.remove();
   }
 }
+// Questions of the agent stay readable in the chat, outside the folded work.
+{
+  const { answersOf, renderMessages } = await imports('messages');
+  const responses = [{ question: 'Color <b>?', status: 'answered', user_response: 'blue' },
+    { question: 'Parts?', status: 'answered', user_response: ['x', 'y'] }, { question: 'Name?', status: 'skipped', user_response: null }];
+  const chat = document.getElementById('chat-messages'), before = chat.innerHTML;
+  renderMessages([{ role: 'user', content: 'go' },
+    { role: 'assistant', content: '', tool_calls: [{ function: { name: 'clarify', arguments: '{}' } }] },
+    { role: 'tool', tool_name: 'clarify', content: JSON.stringify({ responses }) },
+    { role: 'tool', tool_name: 'clarify', content: '{"error": "bad"}' }, { role: 'assistant', content: 'done' }]);
+  const notes = chat.querySelectorAll('.qa-note');
+  assert.equal(notes.length, 1);
+  assert.deepEqual([...notes[0].children].map(el => el.textContent), ['Color <b>?', 'blue', 'Parts?', 'x、y', 'Name?', 'おまかせ']);
+  assert.equal(notes[0].closest('.activity-group'), null);
+  chat.innerHTML = '';
+  const item = { type: 'question', questions: [{ qid: 'q0', question: 'Color?' }], answers: {}, outcome: 'timed_out' };
+  assert.equal(answersOf(item)[0].skipped, false);
+  document.body.append(chat);
+  restoreStreamingDOM(chat, { is_streaming: true, stream_items: [{ type: 'text', content: 'before' }, item], tool_cards: [] });
+  assert.equal(chat.querySelector('.qa-note').textContent, 'Color?回答なし');
+  chat.innerHTML = before;
+}
 const content = document.getElementById('content');
 settings.expandEdits = false;
 const first = ui.appendToolBlock(content, 'terminal', 'inspect', {}, 'one');

@@ -45,6 +45,24 @@ export function renderNotice(m) {
     ? '<details><summary>' + title + '</summary><pre>' + escapeHtml(text) + '</pre></details>' : title) + '</div></div>';
 }
 
+// What the agent asked and what the user picked. `event` is the question.closed event of a running answer.
+export const answersOf = event => event.questions.map(q => ({ question: q.question, answer: event.answers?.[q.qid],
+  skipped: event.outcome === 'submitted' }));
+
+export function renderAnswers(items) {
+  return '<dl class="qa-note">' + items.map(({ question, answer, skipped }) =>
+    '<dt>' + escapeHtml(question) + '</dt><dd' + (answer?.length ? '' : ' class="empty"') + '>' +
+    escapeHtml(answer?.length ? [].concat(answer).join('、') : skipped ? 'おまかせ' : '回答なし') + '</dd>').join('') + '</dl>';
+}
+
+// The stored result of the clarify tool, or null when the call failed.
+function storedAnswers(m) {
+  if (m.role !== 'tool' || m.tool_name !== 'clarify') return null;
+  try {
+    return JSON.parse(m.content).responses.map(r => ({ question: r.question, answer: r.user_response, skipped: r.status === 'skipped' }));
+  } catch (e) { return null; }
+}
+
 function splitStoredImages(text) {
   const images = [];
   let placeholders = 0;
@@ -194,7 +212,12 @@ function renderTranscript(msgs) {
         if (hasText(msgs[j])) final = j;
       }
     }
-    if (message.role === 'user' || i === final) { flushActivity(); output.push(renderMessage(message)); }
+    const answers = storedAnswers(message);
+    if (answers) {
+      flushActivity();
+      output.push('<div class="message-wrap assistant"><div class="message assistant"><div class="prompt-glyph" aria-hidden="true">┊</div>' +
+        '<div class="content">' + renderAnswers(answers) + '</div></div></div>');
+    } else if (message.role === 'user' || i === final) { flushActivity(); output.push(renderMessage(message)); }
     else activity.push(message);
   });
   flushActivity();

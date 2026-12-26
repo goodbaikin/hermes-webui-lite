@@ -1,0 +1,59 @@
+/* 入力欄の上: エージェントからの質問、進み具合、裏の処理 */
+#live-panel { margin: 0 0 8px; border: 1px solid var(--hairline); border-radius: 14px; background: var(--surface); font-size: 13px; line-height: 1.5; max-height: 46vh; overflow-y: auto; overscroll-behavior: contain; }
+#live-panel[hidden], #live-question[hidden] { display: none; }
+/* :where: the rules for single buttons below win without raising their weight. */
+:where(#live-panel) button { font: inherit; color: inherit; cursor: pointer; }
+#live-panel button:disabled { cursor: default; opacity: .55; }
+#live-question:not([hidden]) ~ div:not(:empty), #live-todos:not(:empty) + #live-jobs:not(:empty), #live-jobs > * + * { border-top: 1px solid var(--hairline); }
+
+#live-panel summary, .live-child { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 14px; box-sizing: border-box; list-style: none; cursor: pointer; }
+#live-panel summary::-webkit-details-marker { display: none; }
+#live-panel .session-status { margin: 0; }
+.live-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live-text code { padding: 0; background: none; color: inherit; font: 12px "SF Mono", Menlo, Consolas, monospace; }
+.live-text small { display: block; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 11px; }
+.live-count { flex-shrink: 0; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.live-bar { flex-shrink: 0; width: 72px; height: 5px; overflow: hidden; border-radius: 3px; background: var(--border); }
+.live-bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width .3s ease; }
+#live-todos ol { margin: 0; padding: 0 14px 12px; list-style: none; }
+#live-todos li { display: flex; gap: 9px; padding: 3px 0; overflow-wrap: anywhere; }
+#live-todos li.nested { padding-left: 22px; }
+#live-todos li span { flex-shrink: 0; width: 12px; text-align: center; color: var(--muted); }
+#live-todos li[data-status="completed"], #live-todos li[data-status="cancelled"] { color: var(--muted); }
+#live-todos li[data-status="cancelled"] { text-decoration: line-through; }
+#live-todos li[data-status="completed"] span { color: var(--status-good); }
+#live-todos li[data-status="in_progress"] span { color: var(--accent); }
+.live-job { display: flex; align-items: flex-start; }
+.live-job details { flex: 1; min-width: 0; }
+#live-panel .live-job summary { padding-right: 4px; }
+.live-job pre { margin: 0 0 12px 14px; padding: 8px 10px; max-height: 180px; overflow: auto; border-radius: 8px; background: var(--code-bg); color: var(--code-text); font: 11.5px/1.6 "SF Mono", Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.live-stop { flex-shrink: 0; width: 44px; height: 44px; margin-right: 4px; border: 0; border-radius: 10px; background: transparent; color: var(--muted); }
+.live-stop:hover { color: var(--status-bad); }
+.live-child { width: 100%; border: 0; background: transparent; text-align: left; }
+
+#live-question { padding: 14px; }
+#live-question fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+#live-question fieldset + fieldset { margin-top: 18px; }
+#live-question legend { padding: 0; font-size: 14px; font-weight: 600; white-space: pre-wrap; overflow-wrap: anywhere; }
+#live-question legend small { margin-left: 8px; color: var(--muted); font-size: 11px; font-weight: 400; }
+.ask-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; margin-top: 10px; }
+.ask-choices.long { grid-template-columns: 1fr; }
+.ask-choice { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; min-height: 44px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 10px; background: transparent; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ask-choice:hover { border-color: var(--accent); }
+.ask-choice[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.ask-choice small { flex-shrink: 0; color: var(--accent); font-size: 11px; }
+/* 16px: a smaller field makes iPadOS zoom the page on focus. */
+.ask-row { display: flex; gap: 6px; margin-top: 8px; }
+.ask-other { flex: 1; min-width: 0; min-height: 44px; padding: 0 14px; box-sizing: border-box; border: 1px solid var(--hairline); border-radius: 10px; background: var(--input-bg); color: var(--text); font-size: 16px; }
+.ask-row button { flex-shrink: 0; min-height: 44px; padding: 0 14px; border: 0; border-radius: 10px; background: transparent; }
+.ask-row button[hidden] { display: none; }
+.ask-row .ask-skip { color: var(--muted); }
+.ask-row .ask-send { background: var(--accent); color: var(--bg); font-weight: 600; }
+
+/* 会話に残る質問と答え */
+.qa-note { margin: 14px 0; padding: 10px 14px; border-left: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 6%, transparent); border-radius: 0 10px 10px 0; font-size: 13px; line-height: 1.6; }
+.qa-note dt { color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+.qa-note dd { margin: 2px 0 0; font-weight: 600; white-space: pre-wrap; overflow-wrap: anywhere; }
+.qa-note dd + dt { margin-top: 10px; }
+.qa-note dd.empty { color: var(--muted); font-weight: 400; }
+@media (prefers-reduced-motion: reduce) { .live-bar i { transition: none; } }

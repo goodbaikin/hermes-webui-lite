@@ -318,7 +318,7 @@ function barHtml(group, first) {
       const active = tab === shownTab(group);
       const status = chatStatus(tab.target);
       const mark = status === 'unread' && visible.includes(tab) ? '' : status;
-      const label = { running: '実行中', unread: '未読' }[mark];
+      const label = { asking: '返答待ち', running: '実行中', unread: '未読' }[mark];
       return '<div class="pane-tab' + (active ? ' active' : '') + '" role="presentation" data-tab="' + escapeHtml(tab.id) + '">' +
         '<button type="button" class="pane-tab-label" role="tab" aria-selected="' + active + '" title="' + title + '">' +
           (mark ? '<span class="session-status" data-status="' + mark + '" role="img" aria-label="' + label + '"></span>' : '') +
