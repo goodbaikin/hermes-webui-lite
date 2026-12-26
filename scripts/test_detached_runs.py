@@ -2,6 +2,7 @@
 """Real WebSocket bridge against a fake API with forced upstream transport loss."""
 import asyncio
 import json
+import socket
 import sys
 import tempfile
 from pathlib import Path
@@ -119,5 +120,43 @@ async def main():
     print('PASS forced upstream loss, same-run replay, no second POST, detach, explicit stop, restart cursor, replay gap, shutdown')
 
 
+async def api_away():
+    """A message sent while the API restarts goes out once when it is back, unless the user stopped it."""
+    posts = []
+    async def chat(req):
+        posts.append((req.match_info['sid'], (await req.json())['message']))
+        resp = web.StreamResponse(headers={'Content-Type': 'text/event-stream'})
+        await resp.prepare(req)
+        await resp.write(b'id: 1\nevent: run.completed\ndata: {"run_id": "r"}\n\n')
+        return resp
+    app = web.Application()
+    app.router.add_post('/api/sessions/{sid}/chat/stream', chat)
+    with socket.socket() as probe:
+        probe.bind(('127.0.0.1', 0))
+        port = probe.getsockname()[1]
+    with tempfile.TemporaryDirectory() as directory:
+        sm._BUFFER_DIR = Path(directory)
+        manager = sm.StreamManager(f'http://127.0.0.1:{port}', 'fake')
+        bridge_app = web.Application()
+        bridge_app.router.add_get('/ws/{sid}', lambda r: manager.handle_browser_ws(r, r.match_info['sid']))
+        async with TestClient(TestServer(bridge_app)) as client:
+            kept, stopped = await client.ws_connect('/ws/kept'), await client.ws_connect('/ws/stopped')
+            for ws in (kept, stopped):
+                await ws.send_json(dict(type='chat', message='one input'))
+            await asyncio.sleep(.2)
+            await stopped.send_json({'type': 'interrupt'})
+            assert (await stopped.receive_json(timeout=4))['event'] == 'run.interrupt_ack'
+            runner = web.AppRunner(app)
+            await runner.setup()
+            await web.TCPSite(runner, '127.0.0.1', port).start()
+            assert (await kept.receive_json(timeout=4))['event'] == 'run.completed'
+            await asyncio.sleep(1)
+            assert posts == [('kept', 'one input')], posts
+            await manager.close()
+            await runner.cleanup()
+    print('PASS message kept while the API is away, sent once, not after Stop')
+
+
 if __name__ == '__main__':
     asyncio.run(main())
+    asyncio.run(api_away())

@@ -7,7 +7,7 @@ import { getCurrentProfile } from 'profile-picker';
 import { getCurrentSessionModelSelection } from 'session-model-picker';
 import { renderMessage } from 'messages';
 import { showConnectionError } from 'utils';
-import { sendSteer } from 'steer';
+import { giveBack, sendSteer } from 'steer';
 import { childRunning, stopChild } from 'child-chat';
 
 export function handleKeydown(e) {
@@ -486,7 +486,8 @@ async function _sendMessageImpl(continuation = null) {
   const frag = document.createDocumentFragment();
   const userWrap = document.createElement('div');
   userWrap.innerHTML = renderMessage(userMsg);
-  userWrap.firstElementChild?.classList.add('message-enter');
+  const userRow = userWrap.firstElementChild;
+  userRow?.classList.add('message-enter');
   while (userWrap.firstChild) frag.appendChild(userWrap.firstChild);
   chatEl.appendChild(frag);
 
@@ -537,6 +538,16 @@ async function _sendMessageImpl(continuation = null) {
   document.dispatchEvent(new CustomEvent('sessions-need-refresh'));
 
   const callbacks = makeStreamCallbacks(chatEl, contentElId, msgId, state.activeSessionId);
+  if (!continuation && !goalCommand) callbacks.onUnsent = () => {
+    userRow?.remove();
+    document.getElementById(msgId)?.remove();
+    giveBack(targetSessionId, [text]);
+    if (state.activeSessionId === targetSessionId) {
+      state.dispatch({ type: 'SET_ATTACHMENTS', payload: [...currentAttachments, ...state.attachments] });
+      renderAttachments();
+    }
+    showConnectionError('サーバーに届かなかったため、文章を入力欄に戻しました。');
+  };
   
   // Ensure server-side streaming state is set before starting WebSocket
   // This prevents ServerSync from thinking the stream is client-only

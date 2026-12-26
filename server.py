@@ -1815,4 +1815,5 @@ if __name__ == "__main__":
         _cleanup_old_buffers()
         loop.call_later(60, _periodic_cleanup)
     loop.call_later(60, _periodic_cleanup)
-    web.run_app(app, host="0.0.0.0", port=PORT, access_log=None)
+    # Open browser sockets never end by themselves; browsers reconnect after the restart.
+    web.run_app(app, host="0.0.0.0", port=PORT, access_log=None, shutdown_timeout=2)

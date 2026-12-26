@@ -38,5 +38,22 @@ const store = new vm.SyntheticModule(['state'], function() { this.setExport('sta
   streamManager.disconnect('A');
   frame(sockets[1], 2, 'stale');
   assert.equal(text, 'ab'); assert.equal(writes.length, 0);
-  console.log('PASS zero cursor, read-only resume, next-event cursor, reconnect deduplication, stale sockets, disconnect');
+
+  // A message that never reached the server: retries start a fresh run, then the text goes back, once.
+  let unsent = 0;
+  const send = () => streamManager.startStream('A', 'hello', [], { onUnsent: () => { unsent++; } });
+  const retryAll = () => { const jobs = [...timers.values()]; timers.clear(); jobs.forEach(fn => fn()); };
+  send();
+  sockets.at(-1).onclose({}); retryAll();
+  assert.doesNotMatch(sockets.at(-1).url, /since/, 'no replay of the previous run');
+  sockets.at(-1).onopen(); // back in time: sent, nothing to return
+  assert.deepEqual(writes, [{ type: 'chat', message: 'hello' }]);
+  streamManager.disconnect('A');
+  assert.equal(unsent, 0);
+  send();
+  for (let i = 0; i < 6; i++) { sockets.at(-1).onclose({}); retryAll(); }
+  assert.equal(unsent, 1, 'given up');
+  send(); streamManager.abortStream('A');
+  assert.equal(unsent, 2, 'stopped before it was sent');
+  console.log('PASS zero cursor, read-only resume, next-event cursor, reconnect deduplication, stale sockets, disconnect, unsent message');
 })().catch(error => { console.error(error); process.exitCode = 1; });

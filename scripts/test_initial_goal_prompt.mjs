@@ -25,7 +25,7 @@ async function setup(text, options = {}) {
     return { session_id: 'new-session', goal: { title: 'Persisted objective' }, continuation_prompt: 'Server continuation' };
   };
   const context = vm.createContext({ window, document, console, performance, $, api, storage,
-    CustomEvent: window.CustomEvent, escapeHtml: value => String(value),
+    Event: window.Event, CustomEvent: window.CustomEvent, escapeHtml: value => String(value),
     hideLandingView() {}, localStorage: { getItem: () => null, setItem() {} }, history: { replaceState() {} },
     setTimeout: (fn, ms) => { if (ms === 50) queueMicrotask(fn); return 1; }, clearTimeout() {}, setInterval: () => 1, clearInterval() {},
     requestAnimationFrame: fn => { const id = Symbol(); frames.set(id, fn); return id; }, cancelAnimationFrame: id => frames.delete(id),
@@ -42,7 +42,8 @@ async function setup(text, options = {}) {
   synthetic('child-chat', { childRunning: () => false, stopChild() {} });
   synthetic('settings', { settings: { expandReasoning: false, expandEdits: false } });
   async function load(name) {
-    if (!modules.has(name)) modules.set(name, new vm.SourceTextModule(name === 'input' ? source : await readFile(new URL('../static/js/' + name + '.js', import.meta.url), 'utf8'), { context }));
+    // Store the promise: two importers that link at once must share one module, as in a browser.
+    if (!modules.has(name)) modules.set(name, (async () => new vm.SourceTextModule(name === 'input' ? source : await readFile(new URL('../static/js/' + name + '.js', import.meta.url), 'utf8'), { context }))());
     return modules.get(name);
   }
   const input = await load('input'); await input.link(load); await input.evaluate();
@@ -126,5 +127,13 @@ for (const during of ['create', 'created']) {
   await h.input.sendMessage({ sessionId: 'existing', prompt: '/goal Server-owned continuation' });
   assert.equal(h.calls.length, 0); assert.equal(h.streams[0][1], '/goal Server-owned continuation');
   assert.equal(h.streams[0][2].length, 0); assert.equal(h.$('chat-input').value, 'Keep manual draft'); assert.equal(h.state.attachments.length, 1);
+}
+{
+  const h = await setup('Did not arrive', { session: 'existing' });
+  await h.input.sendMessage(); h.$('chat-input').value = 'next words';
+  h.streams[0][3].onUnsent();
+  assert.equal(h.$('chat-input').value, 'Did not arrive\nnext words', 'comes back ahead of newer text');
+  assert.deepEqual(plain(h.state.attachments), [attachment]);
+  assert.equal(h.$('chat-messages').children.length, 0, 'no bubble for a message nobody got');
 }
 console.log('PASS initial /goal, ordinary prompts, attachments/model/profile, bare command, creation/PUT failures and retry, missing continuation, duplicate locks, session switch, existing continuation and real stream rendering');

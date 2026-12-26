@@ -27,7 +27,7 @@ function add(sessionId, id, text) {
 }
 
 // Unread text goes in front of whatever the user is typing now.
-function giveBack(sessionId, texts) {
+export function giveBack(sessionId, texts) {
   if (!texts.length) return;
   const input = $('chat-input');
   const open = sessionId === state.activeSessionId && input;

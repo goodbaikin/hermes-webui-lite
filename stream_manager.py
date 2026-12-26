@@ -73,6 +73,7 @@ class SessionStream:
         self._sse_session: Optional[aiohttp.ClientSession] = None
         self._sse_response: Optional[aiohttp.ClientResponse] = None
         self._sse_active = False
+        self._undelivered = False  # the API has not been reached with the message yet
         self._run_id = None
         self._request_id = None
         self._upstream_cursor = 0
@@ -238,13 +239,17 @@ class SessionStream:
     async def stop_sse(self, stop_run: bool = False) -> None:
         """Detach the bridge; only explicit user actions stop the API run."""
         if stop_run:
-            async with self._sse_session.post(
-                f"{self._api_url}/api/sessions/{self.session_id}/run/stop",
-                headers={"Authorization": f"Bearer {self._api_key}"},
-                params={"run_id": self._run_id} if self._run_id else {"request_id": self._request_id} if self._request_id else {},
-                timeout=aiohttp.ClientTimeout(total=10),
-            ) as resp:
-                resp.raise_for_status()
+            try:
+                async with self._sse_session.post(
+                    f"{self._api_url}/api/sessions/{self.session_id}/run/stop",
+                    headers={"Authorization": f"Bearer {self._api_key}"},
+                    params={"run_id": self._run_id} if self._run_id else {"request_id": self._request_id} if self._request_id else {},
+                    timeout=aiohttp.ClientTimeout(total=10),
+                ) as resp:
+                    resp.raise_for_status()
+            except aiohttp.ClientConnectorError:
+                if not self._undelivered:
+                    raise
         if not self._sse_active and (self._sse_task is None or self._sse_task.done()):
             return
         import traceback
@@ -306,8 +311,8 @@ class SessionStream:
             payload["system_message"] = system_message
 
         # A reconnect subscribes only: never replay input after an uncertain POST.
-        initial = bool(payload)
-        if initial:
+        self._undelivered = bool(payload)
+        if self._undelivered:
             self._run_id, self._upstream_cursor = None, 0
             self._request_id = uuid.uuid4().hex
             payload.update(background=True, request_id=self._request_id)
@@ -321,8 +326,7 @@ class SessionStream:
         try:
             while self._sse_active:
                 try:
-                    if initial:
-                        initial = False  # A lost POST response must not cause a second POST.
+                    if self._undelivered:
                         request = self._sse_session.post(url, headers=headers, json=payload, timeout=_SSE_TIMEOUT)
                     else:
                         selector = ({"run_id": self._run_id} if self._run_id else
@@ -339,6 +343,7 @@ class SessionStream:
                         request = self._sse_session.get(run_url + "/events", headers=headers,
                             params={"run_id": self._run_id, "after": self._upstream_cursor}, timeout=_SSE_TIMEOUT)
                     async with request as resp:
+                        self._undelivered = False
                         self._sse_response = resp
                         if resp.status == 409:
                             gap = await resp.json()
@@ -363,6 +368,10 @@ class SessionStream:
                                 if not self._sse_active:
                                     break
                 except (aiohttp.ClientConnectionError, aiohttp.ClientPayloadError, asyncio.TimeoutError) as exc:
+                    # A refused connection carried nothing, so the message goes out once the API is back.
+                    # After any other loss it may have arrived: never POST it twice.
+                    if not isinstance(exc, aiohttp.ClientConnectorError):
+                        self._undelivered = False
                     logger.warning("[SessionStream:%s] Detached upstream lost: %s", self.session_id, exc)
                 if self._sse_active:
                     await asyncio.sleep(0.5)

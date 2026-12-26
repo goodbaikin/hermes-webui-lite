@@ -106,7 +106,8 @@ class StreamClient {
         return;
       }
       if (this.sessionId) {
-        this._connect(this.sessionId, this.lastOffset);
+        // An unsent message starts a new run: asking for a replay would bring back the previous one.
+        this._connect(this.sessionId, this._pendingMessage ? undefined : this.lastOffset);
       }
     }, this.reconnectDelay);
   }
@@ -360,6 +361,10 @@ class StreamClient {
         // ignore
       }
       this.ws = null;
+    }
+    if (this._pendingMessage) {
+      this._pendingMessage = this._pendingAttachments = null;
+      this.callbacks?.onUnsent?.();
     }
   }
 
