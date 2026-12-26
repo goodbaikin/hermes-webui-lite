@@ -5,6 +5,16 @@
 .steer-label { flex-shrink: 0; font-size: 11px; }
 .steer-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
 .steer-note { width: fit-content; max-width: 88%; margin: 14px 0 14px auto; padding: 10px 15px; border-radius: 14px 14px 4px 14px; background: color-mix(in srgb, var(--accent) 10%, var(--surface)); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* 裏の処理の完了で始まった返答の見出し */
+.run-notice .message { padding-top: 12px; padding-bottom: 0; color: var(--muted); font-size: 12px; }
+.run-notice details { flex: 1; min-width: 0; }
+.run-notice summary { min-height: 32px; display: flex; align-items: center; cursor: pointer; list-style: none; }
+.run-notice summary::-webkit-details-marker { display: none; }
+.run-notice-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-left: 10px; border-left: 2px solid var(--border); }
+.run-notice details[open] .run-notice-title { white-space: normal; overflow-wrap: anywhere; }
+.run-notice pre { margin: 6px 0 0; padding: 10px 12px; max-height: 320px; overflow: auto; border: 1px solid var(--hairline); border-radius: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
 #steer-btn { display: flex; align-items: center; justify-content: center; flex-shrink: 0; align-self: center; min-width: 40px; min-height: 40px; border: 0; border-radius: 12px; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); font-size: 22px; line-height: 1; cursor: pointer; }
 #steer-btn[hidden] { display: none; }
 

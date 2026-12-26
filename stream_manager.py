@@ -530,6 +530,37 @@ class StreamManager:
         self._cleanup_task: Optional[asyncio.Task] = None
         self._client_session: Optional[aiohttp.ClientSession] = None
         self._event_callbacks = event_callbacks or {}
+        self._followed_runs: set = set()
+
+    async def follow_wakes(self) -> None:
+        """Attach to turns the API server started itself (a background process ended).
+
+        The request stays open until there is one this bridge does not follow yet."""
+        client = await self._get_client_session()
+        async with client.get(f"{self._api_url}/api/session-wakes",
+                              headers={"Authorization": f"Bearer {self._api_key}"},
+                              params={"known": ",".join(self._followed_runs)},
+                              timeout=aiohttp.ClientTimeout(total=60)) as resp:
+            if resp.status == 404:  # an API server without this feature
+                await asyncio.sleep(60)
+                return
+            resp.raise_for_status()
+            runs = (await resp.json())["runs"]
+        for run in runs:
+            if run["run_id"] in self._followed_runs:
+                continue
+            stream = await self.get_or_create(run["session_id"])
+            async with stream._lifecycle_lock:
+                if stream.is_sse_active:
+                    continue  # the previous turn's last frames: look again next time
+                await stream.stop_sse()
+                stream._clear_buffer()
+                stream._run_id, stream._request_id, stream._upstream_cursor = run["run_id"], None, 0
+                if 'on_wake_start' in self._event_callbacks:
+                    self._event_callbacks['on_wake_start'](run["session_id"], run["notice"])
+                await stream.start_sse(client)
+                self._followed_runs.add(run["run_id"])
+        self._followed_runs &= {run["run_id"] for run in runs}
 
     async def _get_client_session(self) -> aiohttp.ClientSession:
         if self._client_session is None or self._client_session.closed:

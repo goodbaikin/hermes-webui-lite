@@ -28,6 +28,23 @@ const STEER_RE = /^\s*\[OUT-OF-BAND USER MESSAGE[^\n]*\n([\s\S]*?)\n\[\/OUT-OF-B
 // Instructions Hermes adds for a subagent that works in its own checkout.
 const WORKTREE_NOTE_RE = /\n\n\[WORKTREE ISOLATION\][\s\S]*$/;
 
+// Results of a background process start a turn by themselves. The row says so in one line; the text the model
+// read opens on demand.
+function noticeTitle(text) {
+  const [, outcome, exit, command] = /^Background Process (Finished|Failed|Terminated|Lost)(?: \(exit (.+?)\))?(?:: ([\s\S]*))?$/.exec(text) || [];
+  const label = { Finished: '裏の処理が終わりました', Failed: '裏の処理が失敗しました' + (exit ? '（終了コード ' + exit + '）' : ''),
+    Terminated: '裏の処理が止められました', Lost: '裏の処理を見失いました' }[outcome] || '裏の処理から知らせがありました';
+  return label + (command ? '：' + command : '');
+}
+
+export function renderNotice(m) {
+  const idAttr = m.id != null ? ' data-msg-id="' + escapeHtml(String(m.id)) + '"' : '';
+  const title = '<span class="run-notice-title">' + escapeHtml(noticeTitle(m.display_metadata?.display_text || '')) + '</span>';
+  const text = extractContentText(m.content).trim();
+  return '<div class="message-wrap run-notice"' + idAttr + '><div class="message">' + (text
+    ? '<details><summary>' + title + '</summary><pre>' + escapeHtml(text) + '</pre></details>' : title) + '</div></div>';
+}
+
 function splitStoredImages(text) {
   const images = [];
   let placeholders = 0;
@@ -188,7 +205,7 @@ function renderTranscript(msgs) {
 function openGroups(chatEl) {
   let after = '';
   return [...chatEl.children].flatMap(wrap => {
-    if (wrap.classList.contains('user')) after = wrap.dataset.msgId || '';
+    if (wrap.matches('.user, .run-notice')) after = wrap.dataset.msgId || '';
     const group = wrap.querySelector('.history-activity');
     return group ? [[after, group]] : [];
   });
@@ -359,6 +376,7 @@ export function scrollToBottom() {
 
 export function renderMessage(m) {
   const role = m.role || "assistant";
+  if (role === "user" && m.display_kind === "process_complete") return renderNotice(m);
   let content = extractContentText(m.content);
   if (role === "user") content = content.replace(STEER_RE, "$1").replace(WORKTREE_NOTE_RE, "");
   const stored = role === "user" ? splitStoredImages(content) : null;

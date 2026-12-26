@@ -207,7 +207,7 @@ def _clear_sse_buffer(session_id):
     _sse_event_buffers.pop(session_id, None)
 
 
-def _set_streaming_state(session_id, run_id=None, partial_response=None, tool_cards=None, user_message=None, is_streaming=True, stream_items=None):
+def _set_streaming_state(session_id, run_id=None, partial_response=None, tool_cards=None, user_message=None, is_streaming=True, stream_items=None, notice=None):
     """Update streaming state for a session (write JSON file)."""
     now = time.time()
     state = {
@@ -215,6 +215,7 @@ def _set_streaming_state(session_id, run_id=None, partial_response=None, tool_ca
         "partial_response": partial_response or "",
         "tool_cards": tool_cards or [],
         "user_message": user_message or "",
+        "notice": notice or "",
         "started_at": now,
         "updated_at": now,
         "is_streaming": is_streaming,
@@ -409,6 +410,7 @@ def _update_streaming_from_sse_event(session_id, event_name, event_data):
             user_message=state.get("user_message"),
             is_streaming=state.get("is_streaming"),
             stream_items=state.get("stream_items"),
+            notice=state.get("notice"),
         )
     except (json.JSONDecodeError, Exception):
         pass
@@ -463,6 +465,7 @@ _stream_manager_callbacks = {
     'on_sse_event': _update_streaming_from_sse_event,
     'on_stream_end': _clear_streaming_state,
     'on_stream_start': lambda sid, msg: _set_streaming_state(sid, is_streaming=True, user_message=msg),
+    'on_wake_start': lambda sid, notice: _set_streaming_state(sid, is_streaming=True, notice=notice),
 }
 
 # ============================================================================
@@ -1542,6 +1545,7 @@ async def handle_stream_state(request):
         "partial_response": state.get("partial_response", ""),
         "tool_cards": state.get("tool_cards", []),
         "user_message": state.get("user_message", ""),
+        "notice": state.get("notice", ""),
         "started_at": state.get("started_at"),
         "updated_at": state.get("updated_at"),
         "stream_items": state.get("stream_items", []),
@@ -1681,11 +1685,31 @@ async def _stream_manager_cleanup(app):
     if STREAM_MANAGER is not None:
         await STREAM_MANAGER.close()
 
+async def _follow_wakes(app):
+    """Show turns the API server starts itself, in open chats and the sidebar, like any other run."""
+    manager = get_stream_manager(HERMES_API_URL, _api_key, _stream_manager_callbacks)
+
+    async def follow():
+        while True:
+            try:
+                await manager.follow_wakes()
+            except (aiohttp.ClientError, asyncio.TimeoutError):
+                pass  # the API server restarts: keep looking
+            except Exception:
+                logger.exception("Could not follow a turn started by the API server")
+            await asyncio.sleep(1)
+
+    task = asyncio.create_task(follow())
+    yield
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+
 def create_app():
     """Application factory for testing and runtime."""
     application = web.Application(middlewares=[cors_middleware], client_max_size=50 * 1024 * 1024)
     application.cleanup_ctx.append(_client_session_ctx)
     application.cleanup_ctx.append(_stream_manager_cleanup)
+    application.cleanup_ctx.append(_follow_wakes)
     application.router.add_get("/", index)
     application.router.add_get("/health", health)
     application.router.add_post("/upload", upload_image)

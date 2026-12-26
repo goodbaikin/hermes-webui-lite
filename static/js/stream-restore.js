@@ -2,7 +2,7 @@
 // STREAM-RESTORE — ストリーミング状態からDOMを復元する共通ヘルパー
 // ============================================================================
 import { appendReasoningDelta, appendToolArgumentsDelta, appendToolBlock, appendSteerNote, findRunningToolCard, completeToolCard, resetToolHud } from 'stream-ui';
-import { renderMessage } from 'messages';
+import { renderMessage, renderNotice } from 'messages';
 import { escapeHtml, formatMarkdown } from 'utils';
 
 /**
@@ -42,6 +42,11 @@ export function restoreStreamingDOM(chatEl, streamState) {
       const userHtml = renderMessage({ role: 'user', content: streamState.user_message });
       chatEl.insertAdjacentHTML('beforeend', userHtml);
     }
+  }
+
+  // A turn started by background results: its row is missing while the history does not hold it yet.
+  if (streamState.notice && !chatEl.querySelector(':scope > .run-notice:last-child, :scope > .run-notice + [data-streaming="true"]')) {
+    chatEl.insertAdjacentHTML('beforeend', renderNotice({ display_metadata: { display_text: streamState.notice } }));
   }
 
   // 2. Create assistant placeholder — reuse existing if present, but rebuild content

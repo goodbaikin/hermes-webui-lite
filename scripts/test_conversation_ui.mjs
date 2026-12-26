@@ -50,6 +50,32 @@ settings.theme = 'graphite'; assert.equal(settings.theme, 'graphite');
 const { state } = await imports('store');
 const { renderMessages, scrollToBottom } = await imports('messages');
 const { restoreStreamingDOM } = await imports('stream-restore');
+// A turn that background results started: one line in the reader's language, the raw text on demand.
+const notice = { id: 7, role: 'user', display_kind: 'process_complete', content: '[IMPORTANT: <b>raw</b>]',
+  display_metadata: { display_text: 'Background Process Failed (exit 3): make <all>' } };
+const { renderMessage } = await imports('messages');
+{
+  const box = document.createElement('div');
+  box.innerHTML = renderMessage(notice);
+  assert.equal(box.querySelector('summary').textContent, '裏の処理が失敗しました（終了コード 3）：make <all>');
+  assert.equal(box.querySelector('pre').textContent, '[IMPORTANT: <b>raw</b>]');
+  assert.equal(box.querySelector('.message-wrap.user'), null); assert(box.querySelector('[data-msg-id="7"]'));
+  for (const [text, title] of [['Background Process Finished: make', '裏の処理が終わりました：make'],
+    ['Background Process Lost', '裏の処理を見失いました'], ['2 Background Processes Finished', '裏の処理から知らせがありました']]) {
+    box.innerHTML = renderMessage({ ...notice, display_metadata: { display_text: text } });
+    assert.equal(box.querySelector('summary').textContent, title);
+  }
+  // Joining the running turn shows the row once, whether or not the history holds it already.
+  const live = { is_streaming: true, notice: notice.display_metadata.display_text, stream_items: [], tool_cards: [] };
+  for (const stored of ['', renderMessage(notice)]) {
+    box.innerHTML = renderMessage(notice) + '<div class="message-wrap assistant"></div>' + stored; // an earlier one, answered
+    document.body.append(box);
+    restoreStreamingDOM(box, live); restoreStreamingDOM(box, live);
+    assert.deepEqual([...box.children].map(row => row.className), ['message-wrap run-notice', 'message-wrap assistant',
+      'message-wrap run-notice', 'message-wrap assistant']);
+    box.remove();
+  }
+}
 const content = document.getElementById('content');
 settings.expandEdits = false;
 const first = ui.appendToolBlock(content, 'terminal', 'inspect', {}, 'one');
