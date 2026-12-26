@@ -106,6 +106,18 @@ export function getActiveTextBlock(contentEl) {
   return block;
 }
 
+// A message the user sent while this answer was running, at the point where the model read it.
+export function appendSteerNote(contentEl, text) {
+  deactivateTextBlock(contentEl);
+  const area = getStreamArea(contentEl);
+  const note = document.createElement('div');
+  note.className = 'steer-note';
+  note.textContent = text;
+  area.appendChild(note);
+  const ticker = area.querySelector('.face-ticker');
+  if (ticker) area.appendChild(ticker);
+}
+
 export function deactivateTextBlock(contentEl) {
   const area = getStreamArea(contentEl);
   const blocks = area.querySelectorAll('.text-block, .reasoning-details');

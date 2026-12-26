@@ -22,6 +22,9 @@ function extractContentText(content) {
 // Stored user rows keep images as "[Image attached at: <path>]" + "[screenshot]" text.
 const KEPT_IMAGE_RE = /^\[Image attached at: .*\/webui-images\/([0-9a-f]{32}\.(?:png|jpg|gif|webp))\]$/;
 
+// A message sent while the answer was running is stored in the frame the model read it in.
+const STEER_RE = /^\s*\[OUT-OF-BAND USER MESSAGE[^\n]*\n([\s\S]*?)\n\[\/OUT-OF-BAND USER MESSAGE\]\s*$/;
+
 function splitStoredImages(text) {
   const images = [];
   let placeholders = 0;
@@ -234,6 +237,7 @@ export async function loadMessages(opts = {}) {
     if (titleEl) titleEl.textContent = session?.title || "New chat";
 
     renderMessages(msgs, { clear: true, preserveScroll: opts.preserveScroll });
+    document.dispatchEvent(new CustomEvent('transcript-rendered', { detail: { sessionId } }));
   } catch (e) {
     console.error("Failed to load messages:", e);
   }
@@ -278,6 +282,7 @@ export async function loadOlderMessages() {
 
     ps.offset = nextOffset;
     ps.hasMore = msgs.length === 50;
+    document.dispatchEvent(new CustomEvent('transcript-rendered', { detail: { sessionId, older: true } }));
     return true;
   } catch (e) {
     console.error("Failed to load older messages:", e);
@@ -340,6 +345,7 @@ export function scrollToBottom() {
 export function renderMessage(m) {
   const role = m.role || "assistant";
   let content = extractContentText(m.content);
+  if (role === "user") content = content.replace(STEER_RE, "$1");
   const stored = role === "user" ? splitStoredImages(content) : null;
   if (stored) content = stored.text;
   const glyph = role === "user" ? "❯" : role === "tool" ? "┊" : "┊";

@@ -1,0 +1,59 @@
+/* 返答中の追加の指示 */
+#steer-queue { display: grid; gap: 4px; padding: 0 6px 8px; max-height: 30vh; overflow-y: auto; }
+#steer-queue[hidden] { display: none; }
+.steer-waiting { display: flex; align-items: baseline; gap: 10px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+.steer-label { flex-shrink: 0; font-size: 11px; }
+.steer-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.steer-note { width: fit-content; max-width: 88%; margin: 14px 0 14px auto; padding: 10px 15px; border-radius: 14px 14px 4px 14px; background: color-mix(in srgb, var(--accent) 10%, var(--surface)); white-space: pre-wrap; overflow-wrap: anywhere; }
+#steer-btn { display: flex; align-items: center; justify-content: center; flex-shrink: 0; align-self: center; min-width: 40px; min-height: 40px; border: 0; border-radius: 12px; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); font-size: 22px; line-height: 1; cursor: pointer; }
+#steer-btn[hidden] { display: none; }
+
+/* 返答の下の「変更」 */
+.edit-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; margin-top: 12px; padding: 5px 12px; border: 1px solid var(--hairline); border-radius: 999px; background: transparent; color: var(--muted); font-size: 12px; cursor: pointer; }
+.edit-chip:hover { color: var(--text); border-color: var(--border); }
+.diff-added { color: var(--status-good); }
+.diff-removed { color: var(--status-bad); }
+
+/* 差分パネル */
+#review-modal { position: fixed; inset: 0; z-index: 1120; display: flex; justify-content: flex-end; }
+#review-modal[hidden] { display: none; }
+#review-backdrop { position: absolute; inset: 0; background: rgba(0,0,0,.45); }
+#review-panel { position: relative; display: flex; flex-direction: column; width: min(880px, 94vw); height: 100%; background: var(--bg); color: var(--text); border-left: 1px solid var(--border); }
+#review-panel header, #review-panel footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; }
+#review-panel header { padding-top: calc(10px + env(safe-area-inset-top)); border-bottom: 1px solid var(--border); }
+#review-panel footer { padding-bottom: calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border); }
+#review-panel h2 { margin: 0; font-size: 15px; }
+#review-close { min-width: 40px; min-height: 40px; border: 0; border-radius: 10px; background: transparent; color: var(--text); font-size: 22px; cursor: pointer; }
+#review-count { color: var(--muted); font-size: 12px; }
+#review-send, .note-add { min-height: 40px; padding: 0 18px; border: 0; border-radius: 10px; background: var(--accent); color: var(--bg); font-size: 13px; font-weight: 600; cursor: pointer; }
+#review-send:disabled { background: var(--surface); color: var(--muted); cursor: default; }
+#review-files { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.review-file { border-bottom: 1px solid var(--hairline); }
+.review-file > summary { position: sticky; top: 0; z-index: 1; display: flex; align-items: baseline; gap: 10px; padding: 11px 16px; background: var(--bg); font-size: 13px; list-style: none; cursor: pointer; }
+.review-file > summary::-webkit-details-marker { display: none; }
+.review-name { flex-shrink: 0; max-width: 60%; overflow-wrap: anywhere; font-weight: 600; }
+.review-dir { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 11px; }
+.review-count { flex-shrink: 0; font-size: 12px; }
+.review-hint { margin: 0; padding: 14px 16px; color: var(--muted); font-size: 12px; }
+.diff-body { padding-bottom: 8px; }
+.diff-hunk { padding: 6px 16px; color: var(--muted); font: 11px/1.6 "SF Mono", Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+.diff-line { display: grid; grid-template-columns: 44px 14px 1fr; width: 100%; padding: 2px 12px 2px 0; border: 0; background: transparent; color: var(--text); text-align: left; font: 12px/1.65 "SF Mono", Menlo, Consolas, monospace; cursor: pointer; }
+.diff-line code { font: inherit; color: inherit; background: none; padding: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.diff-number { padding-right: 8px; text-align: right; color: var(--muted); opacity: .7; user-select: none; }
+.diff-sign { color: var(--muted); user-select: none; }
+.diff-line.add { background: color-mix(in srgb, var(--status-good) 11%, transparent); }
+.diff-line.del { background: color-mix(in srgb, var(--status-bad) 11%, transparent); }
+.diff-line:hover { box-shadow: inset 2px 0 var(--accent); }
+.diff-note, .note-editor { margin: 6px 16px 8px 58px; padding: 8px 10px 8px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.diff-note { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.diff-note p { margin: 4px 0; font-size: 13px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.note-remove { flex-shrink: 0; min-width: 32px; min-height: 32px; border: 0; background: transparent; color: var(--muted); font-size: 17px; cursor: pointer; }
+/* 16px: iPad zooms the page into a smaller field. */
+.note-editor textarea { display: block; width: 100%; box-sizing: border-box; border: 0; outline: 0; resize: vertical; background: transparent; color: var(--text); font: 16px/1.6 var(--font-reading); }
+.note-editor > div { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+.note-cancel { min-height: 40px; padding: 0 12px; border: 0; background: transparent; color: var(--muted); font-size: 13px; cursor: pointer; }
+@media (max-width: 768px) {
+  #review-panel { width: 100%; border-left: 0; }
+  .diff-line { grid-template-columns: 36px 12px 1fr; }
+  .diff-note, .note-editor { margin-left: 16px; }
+}

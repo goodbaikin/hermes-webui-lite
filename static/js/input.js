@@ -7,9 +7,11 @@ import { getCurrentProfile } from 'profile-picker';
 import { getCurrentSessionModelSelection } from 'session-model-picker';
 import { renderMessage } from 'messages';
 import { showConnectionError } from 'utils';
+import { sendSteer } from 'steer';
 
 export function handleKeydown(e) {
-  if (e.key === 'Enter' && !e.shiftKey) {
+  // Enter that confirms an IME conversion is not a send (Safari reports it only as key code 229).
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
     e.preventDefault();
     sendMessage();
   }
@@ -111,6 +113,44 @@ export function updateSendButton(context) {
     btn.textContent = '→';
     btn.classList.remove('stop-btn');
   }
+  const steerBtn = $('steer-btn');
+  if (context !== 'landing' && steerBtn) steerBtn.hidden = !(isActiveSessionStreaming && hasText);
+}
+
+// While an answer runs, the text goes to it instead of starting a new turn. The draft stays until it is taken.
+async function steerFromInput() {
+  const input = $('chat-input');
+  const text = input.value.trim();
+  if (!text) return;
+  if (state.attachments.length || /^\/goal(?:\s|$)/i.test(text)) {
+    showConnectionError((state.attachments.length ? 'ファイル' : '/goal ') + 'は返答が終わってから送ってください。');
+    return;
+  }
+  const sessionId = state.activeSessionId;
+  const draft = input.value;
+  if (!await sendRunning(sessionId, text) || state.activeSessionId !== sessionId || input.value !== draft) return;
+  input.value = '';
+  resetInputHeight();
+  storage.clearDraft(sessionId);
+  updateSendButton('chat');
+}
+
+async function sendRunning(sessionId, text) {
+  try {
+    if (await sendSteer(sessionId, text)) return true;
+    showConnectionError('返答がちょうど終わったため、届きませんでした。もう一度送ってください。');
+  } catch (e) {
+    showConnectionError('追加の指示を送れませんでした。');
+  }
+  return false;
+}
+
+// Send text that is not the composer's draft; resolves true once it was handed over.
+export async function sendText(text) {
+  const sessionId = state.activeSessionId;
+  if (state.streamingSessions.has(sessionId)) return sendRunning(sessionId, text);
+  await sendMessage({ sessionId, prompt: text });
+  return state.streamingSessions.has(sessionId);
 }
 
 export function abortStreaming() {
@@ -321,7 +361,8 @@ export async function sendMessage(continuation = null) {
   if (_sendLocks.get('_new') || _sendLocks.get(sessionId)) return;
   _sendLocks.set(sessionId, true);
   try {
-    await _sendMessageImpl(continuation);
+    if (!continuation && state.streamingSessions.has(state.activeSessionId)) await steerFromInput();
+    else await _sendMessageImpl(continuation);
   } finally {
     _sendLocks.delete(sessionId);
   }

@@ -154,6 +154,12 @@ class StreamClient {
         }));
         break;
 
+      case 'steer.accepted':
+      case 'steer.delivered':
+      case 'steer.returned':
+        document.dispatchEvent(new CustomEvent('steer-event', { detail: { sessionId: this.sessionId, event, data } }));
+        break;
+
       case 'assistant.delta':
         if (data && data.delta !== undefined && cb.onChunk) {
           cb.onChunk(data.delta);

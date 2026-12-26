@@ -24,6 +24,8 @@ import { initDashboard, showHome } from 'dashboard';
 import { initConversationUI } from 'conversation-ui';
 import { initOrganizer, togglePin, chatKey, sessionKey, projectOf, setChatProject, migrateLocalChatPins } from 'organizer';
 import { initFindPanel } from 'find-panel';
+import { initSteer } from 'steer';
+import { initReview } from 'review';
 
 // ============================================================================
 // SERVER-CLIENT SYNC — WebSocket invalidation plus periodic fallback snapshots.
@@ -402,6 +404,8 @@ document.addEventListener('DOMContentLoaded', async function() {
     initConversationUI();
     initOrganizer();
     initFindPanel();
+    initSteer();
+    initReview();
     // Initialize connection manager
     if (typeof connection !== 'undefined' && connection.init) {
       connection.init();
@@ -482,6 +486,7 @@ document.addEventListener('DOMContentLoaded', async function() {
 
     // Wire event listeners
     $('send-btn').addEventListener('click', onSendButtonClick);
+    $('steer-btn').addEventListener('click', () => sendMessage());
     initSplitPaneSelection();
 
     if (document.body.classList.contains('split-pane-mode')) {

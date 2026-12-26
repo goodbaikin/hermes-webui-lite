@@ -28,6 +28,7 @@
   <link rel="stylesheet" href="/static/css/conversation.css?v={{VERSION}}">
   <link rel="stylesheet" href="/static/css/organizer.css?v={{VERSION}}">
   <link rel="stylesheet" href="/static/css/dashboard.css?v={{VERSION}}">
+  <link rel="stylesheet" href="/static/css/review.css?v={{VERSION}}">
 </head>
 <body>
 <script>
@@ -211,6 +212,7 @@ if (new URLSearchParams(window.location.search).get('pane') === '1') {
   <button id="scroll-latest" type="button" aria-label="最新のメッセージへ移動" hidden>↓ 最新へ</button>
   <div id="input-area">
     <div id="input-wrapper">
+      <div id="steer-queue" role="status" hidden></div>
       <div id="attachments"></div>
       <div id="input-box">
         <button id="upload-btn">
@@ -219,6 +221,7 @@ if (new URLSearchParams(window.location.search).get('pane') === '1') {
         <input type="file" id="upload-input" multiple>
         <span class="input-prompt">❯</span>
         <textarea id="chat-input" rows="1" aria-label="メッセージ" placeholder="Message Hermes..."></textarea>
+        <button id="steer-btn" type="button" aria-label="追加の指示を送る" title="作業を止めずに追加の指示を送る" hidden>→</button>
         <button id="send-btn" disabled>→</button>
       </div>
     </div>
@@ -249,6 +252,16 @@ if (new URLSearchParams(window.location.search).get('pane') === '1') {
     </div>
   </div>
   <div id="terminal-container"></div>
+</div>
+
+<!-- Changes of one answer: diff with line comments -->
+<div id="review-modal" role="dialog" aria-modal="true" aria-labelledby="review-title" hidden>
+  <div id="review-backdrop"></div>
+  <section id="review-panel">
+    <header><h2 id="review-title">変更の確認</h2><button id="review-close" type="button" aria-label="閉じる">×</button></header>
+    <div id="review-files"></div>
+    <footer><span id="review-count"></span><button id="review-send" type="button" disabled>まとめて送る</button></footer>
+  </section>
 </div>
 
 <!-- Settings Modal -->
@@ -328,7 +341,9 @@ if (new URLSearchParams(window.location.search).get('pane') === '1') {
     "session-model-picker": "/static/js/session-model-picker.js?v={{VERSION}}",
     "inspector": "/static/js/inspector.js?v={{VERSION}}",
     "organizer": "/static/js/organizer.js?v={{VERSION}}",
-    "find-panel": "/static/js/find-panel.js?v={{VERSION}}"
+    "find-panel": "/static/js/find-panel.js?v={{VERSION}}",
+    "steer": "/static/js/steer.js?v={{VERSION}}",
+    "review": "/static/js/review.js?v={{VERSION}}"
   }
 }
 </script>

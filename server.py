@@ -349,6 +349,9 @@ def _update_streaming_from_sse_event(session_id, event_name, event_data):
             else:
                 stream_items.append({"type": item_type, "content": parsed["delta"][-_MAX_PARTIAL_RESPONSE_LEN:],
                                      "tool_call_id": tool_call_id, "tool_name": parsed.get("tool_name", "")})
+        if event_name.startswith("steer."):
+            stream_items.append({"type": "steer", "event": event_name[len("steer."):],
+                                 "steer_id": parsed.get("steer_id", ""), "text": parsed.get("text", "")})
         # Track tool cards
         if event_name == "tool.started":
             tool_cards = state.get("tool_cards", [])
