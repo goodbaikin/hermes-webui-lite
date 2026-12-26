@@ -18,6 +18,7 @@ const LS_KEY_SEEN = 'hermes_session_seen';
 const SESSION_LIST_LIMIT = 200;
 const DAY_MS = 86400000;
 const SESSION_GROUPS = [
+  ['asking', '返答待ち'],
   ['pinned', 'Pinned'],
   ['today', 'Today'],
   ['yesterday', 'Yesterday'],
@@ -75,6 +76,7 @@ function _lastActiveMs(s) {
 }
 
 function _sessionGroup(s, pinnedSet, todayStart) {
+  if (_statusOf(s.id) === 'asking') return 'asking';
   // A pinned chat stays in its project, at the top of that group.
   const project = projectOf(sessionKey(s));
   if (project) return 'project:' + project;
@@ -527,7 +529,7 @@ export async function renderSessions(filterText = $('sidebar-search')?.value || 
   const projectGroups = Object.entries(state.organizer.projects)
     .sort((a, b) => a[1].name.localeCompare(b[1].name, 'ja'))
     .map(([id, p]) => ['project:' + id, p.name]);
-  const groups = [SESSION_GROUPS[0], ...projectGroups, ...SESSION_GROUPS.slice(1)];
+  const groups = [...SESSION_GROUPS.slice(0, 2), ...projectGroups, ...SESSION_GROUPS.slice(2)];
   const grouped = new Map(groups.map(([key]) => [key, []]));
   sessionsToRender.forEach(s => grouped.get(_sessionGroup(s, pinnedSet, todayStart)).push(s));
   // Search results stay fully visible so a match is never hidden in a folded group.
@@ -545,7 +547,6 @@ export async function renderSessions(filterText = $('sidebar-search')?.value || 
       '<div class="session-item-left">' +
         '<span class="session-status"' + (status ? ' data-status="' + status + '" title="' + statusLabel + '" role="img" aria-label="' + statusLabel + '"' : '') + '></span>' +
         '<span class="session-title">' + title + '</span>' +
-        (status === 'asking' ? '<span class="session-asking">返答待ち</span>' : '') +
       '</div>' +
       '<div class="session-item-right">' +
         (pinnedSet.has(sessionKey(s)) && projectOf(sessionKey(s)) ? '<svg class="session-pinned-mark" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" role="img" aria-label="ピン留め"><path d="M12 17v5" stroke="currentColor" stroke-width="2"></path><path d="M9 10.8V4h6v6.8l3 3.2v2H6v-2z"></path></svg>' : '') +

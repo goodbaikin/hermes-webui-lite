@@ -138,4 +138,16 @@ context.confirm = () => true;
 document.querySelector('#session-menu [data-action="delete"]').dispatchEvent(new window.Event('click', { bubbles: true }));
 await new Promise(resolve => setImmediate(resolve));
 assert(calls.includes('DELETE /sessions/fresh'));
+
+// A chat waiting for an answer leads the list, out of its project and any folded group.
+const sockets = [];
+Object.assign(context, { location: { protocol: 'http:', host: 'x' }, setInterval() {}, WebSocket: class { constructor() { sockets.push(this); } } });
+state.organizer = { projects: { p1: { name: 'Work' } }, chat_projects: { older: 'p1' }, pins: {}, pinned_chats: [] };
+store.set('hermes_collapsed_session_groups', JSON.stringify(['project:p1']));
+sidebar.namespace.initSessionStatus();
+sockets[0].onmessage({ data: JSON.stringify({ streaming: ['older'], asking: ['older'] }) });
+assert.equal(headers()[0], '▾返答待ち1');
+assert.equal(rows()[0], 'older');
+sockets[0].onmessage({ data: JSON.stringify({ streaming: ['older'], asking: [] }) });
+assert.equal(headers()[0], '▸Work1', 'back in its group once answered');
 console.log('session list groups: ok');
