@@ -17,8 +17,9 @@ and a terminal next to the chat.
 - Rewind to any completed reply (forks a new session and keeps the original)
 - Per-session model, reasoning effort and Fast mode, plus server-wide defaults in Settings
 - Profile picker and an execution inspector
-- Admin dashboard: failures, running chats (stop), cron jobs of every profile (run,
-  pause, resume), quota left, host load, profiles and connected nodes
+- Home page: token usage per day by profile, purpose, model and chat; failures, running
+  chats (stop), cron jobs of every profile (run, pause, resume), quota left and its pace,
+  host load, profiles and connected nodes
 - Subscription usage gauges (5h / 7d) in the status bar and on the landing page
 - Standing goals that run across turns
 - Image attachments

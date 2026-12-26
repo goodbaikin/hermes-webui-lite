@@ -1,8 +1,9 @@
-// Admin dashboard: what needs attention, what is running and what is left, on one screen.
+// Home: what needs attention, what was used, what is running and what is left, on one page.
 import { $, escapeHtml as esc, formatMarkdown } from 'utils';
 import { state } from 'store';
-import { selectSession } from 'sidebar';
+import { selectSession, showNewChat } from 'sidebar';
 import { LABELS, gauge, level, remaining, time } from 'usage-limits';
+import { loadUsage, pickUsage, renderUsage } from 'usage-report';
 
 const REFRESH_MS = 15000;
 const PLATFORMS = { win32: 'Windows', windows: 'Windows', linux: 'Linux', darwin: 'macOS' };
@@ -13,7 +14,7 @@ const ICONS = {
   stop: '<rect x="6" y="6" width="12" height="12" rx="2"></rect>',
 };
 
-let timer = null, version = 0;
+let home = null, timer = null, version = 0;
 
 async function request(path, method = 'GET') {
   const response = await fetch(path, { method, cache: 'no-store', signal: AbortSignal.timeout(20000) });
@@ -72,10 +73,19 @@ function renderJobs({ jobs }) {
   }).join('');
 }
 
+// Where the window ends up if the rest of it is used like the part so far.
+function pace(window, left) {
+  const hours = LABELS[window.label] === '5h' ? 5 : /week/i.test(window.label) ? 168 : 0;
+  const elapsed = 1 - (new Date(window.reset_at) - Date.now()) / (hours * 3600000);
+  if (!hours || !(elapsed >= 0.1 && elapsed <= 1)) return '';
+  const end = Math.round((100 - left) / elapsed);
+  return end >= 100 ? ' ・ このペースだと途中で使い切る' : ` ・ このペースなら${100 - end}%残る`;
+}
+
 function renderLimits(accounts) {
   return accounts.flatMap(account => (account.windows || []).map(window => {
     const left = remaining(window);
-    return left === null ? '' : meter(LABELS[window.label] || window.label, left, level(left), `${time(window.reset_at)} に回復`);
+    return left === null ? '' : meter(LABELS[window.label] || window.label, left, level(left), `${time(window.reset_at)} に回復${pace(window, left)}`);
   })).join('');
 }
 
@@ -96,6 +106,7 @@ const renderNodes = ({ nodes }) => nodes.map(node =>
 
 // Section → [renderer, text when there is nothing to list].
 const SECTIONS = {
+  usage: [renderUsage, ''],
   running: [renderRunning, '実行中のチャットはありません'],
   jobs: [renderJobs, '定期実行はありません'],
   limits: [renderLimits, '残量を取得できる契約がありません'],
@@ -131,10 +142,11 @@ async function loadLimits(profiles) {
   return Promise.all([...byProvider.values()].map(id => request('/api/usage-limits?profile=' + encodeURIComponent(id))));
 }
 
-async function load() {
+async function load(force = false) {
   const current = ++version;
   const profiles = request('/api/profiles');
   const sources = {
+    usage: loadUsage(request, force),
     running: request('/api/streaming-sessions'),
     jobs: request('/api/jobs?profile=all&include_disabled=true'),
     limits: loadLimits(profiles),
@@ -163,10 +175,7 @@ async function load() {
 }
 
 async function act({ action, id, name, profile }) {
-  if (action === 'open') {
-    $('dashboard').close();
-    return selectSession(id);
-  }
+  if (action === 'open') return selectSession(id);
   if (action === 'stop' && !confirm(`「${name}」の実行を停止しますか？`)) return;
   if (action === 'run' && !confirm(`「${name}」を今すぐ実行しますか？`)) return;
   const path = action === 'stop' ? `/api/sessions/${encodeURIComponent(id)}/run/stop`
@@ -184,26 +193,38 @@ async function act({ action, id, name, profile }) {
   await load();
 }
 
+export function showHome() {
+  home.hidden = false;
+  document.body.classList.add('home-open');
+  $('dash-note').textContent = '';
+  load();
+  clearInterval(timer);
+  timer = setInterval(() => { if (!document.hidden) load(); }, REFRESH_MS);
+}
+
+function hideHome() {
+  if (home.hidden) return;
+  home.hidden = true;
+  document.body.classList.remove('home-open');
+  clearInterval(timer);
+  version++;
+}
+
 export function initDashboard() {
-  const modal = $('dashboard'), trigger = $('dashboard-trigger');
-  trigger.addEventListener('click', () => {
-    modal.showModal();
-    $('dash-note').textContent = '';
-    load();
-    timer = setInterval(() => { if (!document.hidden) load(); }, REFRESH_MS);
+  home = $('home-view');
+  $('home-btn').addEventListener('click', () => {
+    showNewChat(); // Leaves the open chat like New chat does; its run keeps going on the server.
+    history.replaceState(null, '', '#home');
+    showHome();
   });
-  $('dash-refresh').addEventListener('click', load);
-  $('dash-close').addEventListener('click', () => modal.close());
-  modal.addEventListener('close', () => {
-    clearInterval(timer);
-    version++;
-    trigger.focus();
-  });
-  modal.addEventListener('click', async event => {
-    event.stopPropagation(); // A click in here is not a click outside the sidebar.
-    if (event.target === modal) return modal.close();
-    const target = event.target.closest('[data-action]');
+  document.addEventListener('show-landing', hideHome);
+  state.subscribe((before, after) => { if (after.activeSessionId && before.activeSessionId !== after.activeSessionId) hideHome(); });
+  $('dash-refresh').addEventListener('click', () => load(true));
+  home.addEventListener('click', async event => {
+    const target = event.target.closest('button');
     if (!target || target.disabled) return;
+    if (pickUsage(target.dataset)) return put('usage', renderUsage(await loadUsage(request)));
+    if (!target.dataset.action) return;
     target.disabled = true;
     try { await act(target.dataset); } finally { target.disabled = false; }
   });

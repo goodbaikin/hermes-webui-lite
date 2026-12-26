@@ -1,22 +1,35 @@
-/* Admin dashboard: one wide dialog of flat lists; colour is kept for state. */
-#dashboard {
-  width: min(1000px, 94vw); max-width: 94vw; height: min(820px, 90dvh); max-height: 90dvh; margin: auto; padding: 0;
-  overflow: hidden; border: 1px solid var(--border); border-radius: 14px;
-  background: var(--sidebar); color: var(--text); font: 13px/1.5 var(--font-reading); box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
+/* Home: a page of flat lists over the chat area; colour is kept for state and for the profiles in the chart. */
+#home-btn {
+  display: flex; align-items: center; gap: 11px; margin-bottom: -8px; padding: 7px 10px 7px 7px; border: 0; border-radius: 12px;
+  background: transparent; color: var(--text); font-size: 14px; font-weight: 600; letter-spacing: -0.01em; cursor: pointer; transition: background 150ms ease;
 }
-#dashboard[open] { display: flex; flex-direction: column; }
-#dashboard::backdrop { background: rgba(0, 0, 0, 0.5); backdrop-filter: blur(4px); }
-#dashboard > header { display: flex; align-items: center; gap: 4px; padding: 10px 12px 10px 22px; border-bottom: 1px solid var(--hairline); }
-#dashboard h2 { font-size: 15px; font-weight: 600; }
+#home-btn:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
+body.home-open #home-btn { background: color-mix(in srgb, var(--accent) 13%, transparent); }
+.home-icon {
+  display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; flex-shrink: 0;
+  border-radius: 9px; background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+.home-icon svg { width: 16px; height: 16px; }
+#home-view {
+  position: absolute; inset: 0; z-index: 7; display: flex; flex-direction: column;
+  background: var(--bg); color: var(--text); font: 13px/1.5 var(--font-reading);
+}
+#home-view[hidden] { display: none; }
+body.home-open #main > :not(#home-view), body.home-open #hermes-pet { visibility: hidden; }
+#home-view > header { display: flex; align-items: center; gap: 6px; min-height: 60px; padding: 10px 14px; }
+#home-view h2 { font-size: 15px; font-weight: 600; }
+#home-sidebar-toggle { color: var(--text); }
+#home-sidebar-toggle svg { width: 20px; height: 20px; }
 #dash-updated { margin: 0 auto 0 12px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-#dash-body { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 6px 22px 22px; }
-#dashboard ul { padding: 0; list-style: none; }
-#dash-alerts { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 14px; color: var(--status-bad); font-weight: 600; }
+#dash-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 22px max(28px, env(safe-area-inset-bottom)); }
+#dash-page { max-width: 1040px; margin: 0 auto; }
+#home-view ul { padding: 0; list-style: none; }
+#dash-alerts { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 4px 0 14px; color: var(--status-bad); font-weight: 600; }
 #dash-alerts:empty, #dash-note:empty { display: none; }
 #dash-alerts li::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 8px; border-radius: 50%; background: currentColor; }
-#dash-note { margin-top: 12px; }
+#dash-note { margin-bottom: 12px; }
 .dash-columns { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 0 36px; }
-#dashboard h3 { margin: 20px 0 4px; color: var(--muted); font-size: 12px; font-weight: 600; }
+#home-view h3 { margin: 20px 0 4px; color: var(--muted); font-size: 12px; font-weight: 600; }
 
 .dash-row { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; border-top: 1px solid var(--hairline); }
 .dash-dot { flex-shrink: 0; width: 7px; height: 7px; margin-top: 6px; border-radius: 50%; background: var(--muted); }
@@ -43,12 +56,47 @@
 .dash-error { max-height: 260px; overflow-y: auto; margin-top: 4px; padding: 10px 12px; border-radius: 8px; background: color-mix(in srgb, var(--text) 4%, transparent); }
 .dash-error :is(ul, ol) { padding-left: 1.4em !important; list-style: disc !important; }
 .dash-error > * + * { margin-top: 8px; }
-#dashboard .usage-row { grid-template-columns: 76px minmax(0, 1fr) 40px; border-top-color: var(--hairline); }
-#dashboard .usage-row :is(.usage-row-label, .usage-row-pct) { font-size: 12px; }
-#dashboard .usage-row small { color: var(--muted); font-size: 11px; }
+#home-view .usage-row { grid-template-columns: 76px minmax(0, 1fr) 40px; border-top-color: var(--hairline); }
+#home-view .usage-row :is(.usage-row-label, .usage-row-pct) { font-size: 12px; }
+#home-view .usage-row small { color: var(--muted); font-size: 11px; }
+
+/* Usage report */
+.usage-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+#home-view .usage-head h3 { margin: 0 auto 0 0; color: var(--text); font-size: 15px; }
+.usage-choices { display: inline-flex; padding: 2px; border-radius: 10px; background: color-mix(in srgb, var(--text) 6%, transparent); }
+.usage-choices button {
+  min-height: 34px; padding: 4px 13px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer;
+}
+.usage-choices button[aria-pressed="true"] { background: color-mix(in srgb, var(--text) 11%, transparent); color: var(--text); font-weight: 600; }
+.usage-facts { display: flex; flex-wrap: wrap; gap: 14px 36px; margin: 18px 0 22px; }
+.usage-facts :is(dt, small) { color: var(--muted); font-size: 12px; }
+.usage-facts dd { font-size: 24px; font-weight: 600; line-height: 1.35; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.usage-chart { display: grid; grid-template-columns: repeat(var(--bars), minmax(0, 1fr)); height: 180px; }
+.usage-chart button {
+  display: flex; flex-direction: column; min-width: 0; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font: inherit; cursor: pointer;
+}
+.usage-chart button:hover, .usage-chart button[aria-pressed="true"] { background: color-mix(in srgb, var(--text) 6%, transparent); }
+.usage-chart button[aria-pressed="true"] small { color: var(--text); font-weight: 600; }
+.usage-stack { flex: 1; display: flex; flex-direction: column-reverse; width: min(68%, 44px); min-height: 0; margin: 0 auto; border-bottom: 1px solid var(--border); }
+.usage-stack i { flex-shrink: 0; }
+.usage-stack i:last-child { border-radius: 3px 3px 0 0; }
+.usage-chart small { height: 24px; padding-top: 5px; overflow: visible; font-size: 11px; line-height: 1.4; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.usage-scope { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 34px; margin-top: 14px; font-weight: 600; }
+.usage-scope button { min-height: 34px; padding: 4px 8px; border: 0; border-radius: 8px; background: transparent; color: var(--accent); font: inherit; font-weight: 400; cursor: pointer; }
+.usage-breakdown { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 36px; }
+.usage-breakdown h4 { margin: 4px 0; color: var(--muted); font-size: 12px; font-weight: 600; }
+.usage-breakdown li:not(.dash-empty, .usage-rest) { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 12px; padding: 6px 0; }
+.usage-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.usage-name > i { display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 2px; }
+.usage-name .dash-link { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.usage-value { font-variant-numeric: tabular-nums; }
+.usage-value small { display: inline-block; width: 38px; color: var(--muted); font-size: 12px; text-align: right; }
+.usage-share { grid-column: 1 / -1; height: 3px; border-radius: 3px; background: color-mix(in srgb, var(--text) 6%, transparent); }
+.usage-share i { display: block; height: 100%; border-radius: inherit; background: color-mix(in srgb, var(--text) 38%, transparent); }
+.usage-rest, .usage-footnote { color: var(--muted); font-size: 12px; }
+.usage-footnote { margin: 14px 0 8px; }
 
 @media (max-width: 700px) {
-  .dash-columns { grid-template-columns: minmax(0, 1fr); }
-  #dash-body { padding: 4px 16px 20px; }
-  #dashboard > header { padding-left: 16px; }
+  .dash-columns, .usage-breakdown { grid-template-columns: minmax(0, 1fr); }
+  #dash-body { padding-left: 16px; padding-right: 16px; }
 }

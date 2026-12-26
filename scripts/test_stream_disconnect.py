@@ -48,7 +48,7 @@ def test_disconnect_api_does_not_send_interrupt():
 
 def test_new_chat_disconnects_without_interrupting_current_stream():
     source = SIDEBAR_JS.read_text(encoding="utf-8")
-    method = _extract_method(source, "export function createSession()")
+    method = _extract_method(source, "export function showNewChat()")
     assert "state.streamingSessions.has(currentId)" in method
     assert "streamClient.disconnect(currentId);" in method
     assert "streamClient.abortStream" not in method

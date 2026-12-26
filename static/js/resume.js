@@ -18,6 +18,7 @@ import { storage } from 'storage';
 export async function resumeInit() {
   if (document.body.classList.contains('split-pane-mode') &&
       new URLSearchParams(location.search).get('landing') === '1') return;
+  if (location.hash === '#home') return;
   const activeSessionId = location.hash.substring(1) || localStorage.getItem('activeSessionId');
   if (!activeSessionId) return;
 

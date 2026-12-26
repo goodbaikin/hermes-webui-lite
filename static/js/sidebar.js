@@ -679,6 +679,10 @@ export function createSession() {
     openLandingInSplit();
     return;
   }
+  showNewChat();
+}
+
+export function showNewChat() {
   // Leaving a streaming session for a new chat is navigation, not an explicit
   // stop. Detach this browser while keeping the server-side stream running so
   // it can be resumed when the session is opened again.

@@ -20,7 +20,7 @@ import { resumeInit, resumeFromBFCache, restartStream } from 'resume';
 import { notify } from 'notify';
 import { initPet } from 'pet';
 import { initSubagents } from 'subagents';
-import { initDashboard } from 'dashboard';
+import { initDashboard, showHome } from 'dashboard';
 import { initConversationUI } from 'conversation-ui';
 import { initOrganizer, togglePin, chatKey, sessionKey, projectOf, setChatProject, migrateLocalChatPins } from 'organizer';
 import { initFindPanel } from 'find-panel';
@@ -426,7 +426,8 @@ document.addEventListener('DOMContentLoaded', async function() {
 
     const forceLanding = document.body.classList.contains('split-pane-mode') &&
       new URLSearchParams(location.search).get('landing') === '1';
-    const lastSessionId = forceLanding
+    const startHome = location.hash === '#home';
+    const lastSessionId = forceLanding || startHome
       ? null
       : location.hash.substring(1) || localStorage.getItem('activeSessionId');
     if (lastSessionId) {
@@ -445,6 +446,7 @@ document.addEventListener('DOMContentLoaded', async function() {
       }
     } else {
       showLandingView();
+      if (startHome) showHome();
     }
 
     // Session selection owns restoration. Do not race it with a second startup
@@ -581,6 +583,7 @@ document.addEventListener('DOMContentLoaded', async function() {
     if (landingSidebarToggle) {
       landingSidebarToggle.addEventListener('click', toggleSidebar);
     }
+    $('home-sidebar-toggle').addEventListener('click', toggleSidebar);
 
     // Sidebar overlay click to close
     const sidebarOverlay = $('sidebar-overlay');
@@ -596,7 +599,8 @@ document.addEventListener('DOMContentLoaded', async function() {
         const landingToggle = $('landing-sidebar-toggle');
         if (sidebar && !sidebar.contains(e.target) &&
             toggle && !toggle.contains(e.target) &&
-            landingToggle && !landingToggle.contains(e.target)) {
+            landingToggle && !landingToggle.contains(e.target) &&
+            !$('home-sidebar-toggle').contains(e.target)) {
           closeSidebar();
         }
       }

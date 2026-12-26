@@ -43,6 +43,10 @@ if (new URLSearchParams(window.location.search).get('pane') === '1') {
 
 <div id="sidebar">
   <div id="sidebar-header">
+    <button id="home-btn" type="button">
+      <span class="home-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"></path></svg></span>
+      <span>ホーム</span>
+    </button>
     <button id="new-chat-btn">
       <span class="new-chat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg></span>
       <span>New chat</span>
@@ -59,10 +63,6 @@ if (new URLSearchParams(window.location.search).get('pane') === '1') {
   </div>
   <div id="session-list"></div>
   <div id="sidebar-footer">
-    <button id="dashboard-trigger" type="button" aria-haspopup="dialog" aria-controls="dashboard">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"></path></svg>
-      <span>管理</span>
-    </button>
     <button id="settings-trigger" type="button" aria-haspopup="dialog">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <line x1="4" y1="7" x2="20" y2="7"></line><circle cx="9" cy="7" r="2.2"></circle>
@@ -181,6 +181,32 @@ if (new URLSearchParams(window.location.search).get('pane') === '1') {
     </div>
   </div>
 
+  <!-- Home: usage, running work and server state -->
+  <section id="home-view" aria-labelledby="dash-heading" hidden>
+    <header>
+      <button id="home-sidebar-toggle" class="dash-btn" type="button" aria-label="サイドバー"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg></button>
+      <h2 id="dash-heading">ホーム</h2><span id="dash-updated"></span>
+      <button id="dash-refresh" class="dash-btn" type="button" title="更新" aria-label="更新"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3"></path><polyline points="20 4 20 11 13 11"></polyline></svg></button>
+    </header>
+    <div id="dash-body"><div id="dash-page">
+    <ul id="dash-alerts" aria-label="問題"></ul>
+    <p id="dash-note" role="status" aria-live="polite"></p>
+    <section id="dash-usage" aria-label="トークン消費"><p class="dash-empty">読み込み中…</p></section>
+    <div class="dash-columns">
+      <div>
+        <h3>実行中</h3><ul id="dash-running" aria-label="実行中"><li class="dash-empty">読み込み中…</li></ul>
+        <h3>定期実行</h3><ul id="dash-jobs" aria-label="定期実行"><li class="dash-empty">読み込み中…</li></ul>
+        <h3>プロファイル</h3><ul id="dash-profiles" aria-label="プロファイル"><li class="dash-empty">読み込み中…</li></ul>
+      </div>
+      <div>
+        <h3>利用枠の残り</h3><ul id="dash-limits" aria-label="利用枠の残り"><li class="dash-empty">読み込み中…</li></ul>
+        <h3>サーバーの使用率</h3><ul id="dash-host" aria-label="サーバーの使用率"><li class="dash-empty">読み込み中…</li></ul>
+        <h3>接続中のノード</h3><ul id="dash-nodes" aria-label="接続中のノード"><li class="dash-empty">読み込み中…</li></ul>
+      </div>
+    </div>
+    </div></div>
+  </section>
+
   <div id="chat-messages"></div>
   <button id="scroll-latest" type="button" aria-label="最新のメッセージへ移動" hidden>↓ 最新へ</button>
   <div id="input-area">
@@ -224,30 +250,6 @@ if (new URLSearchParams(window.location.search).get('pane') === '1') {
   </div>
   <div id="terminal-container"></div>
 </div>
-
-<dialog id="dashboard" aria-labelledby="dash-heading">
-  <header>
-    <h2 id="dash-heading">管理</h2><span id="dash-updated"></span>
-    <button id="dash-refresh" class="dash-btn" type="button" title="更新" aria-label="更新"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3"></path><polyline points="20 4 20 11 13 11"></polyline></svg></button>
-    <button id="dash-close" class="dash-btn" type="button" title="閉じる" aria-label="閉じる"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
-  </header>
-  <div id="dash-body">
-    <ul id="dash-alerts" aria-label="問題"></ul>
-    <p id="dash-note" role="status" aria-live="polite"></p>
-    <div class="dash-columns">
-      <div>
-        <h3>実行中</h3><ul id="dash-running" aria-label="実行中"><li class="dash-empty">読み込み中…</li></ul>
-        <h3>定期実行</h3><ul id="dash-jobs" aria-label="定期実行"><li class="dash-empty">読み込み中…</li></ul>
-        <h3>プロファイル</h3><ul id="dash-profiles" aria-label="プロファイル"><li class="dash-empty">読み込み中…</li></ul>
-      </div>
-      <div>
-        <h3>利用枠の残り</h3><ul id="dash-limits" aria-label="利用枠の残り"><li class="dash-empty">読み込み中…</li></ul>
-        <h3>サーバーの使用率</h3><ul id="dash-host" aria-label="サーバーの使用率"><li class="dash-empty">読み込み中…</li></ul>
-        <h3>接続中のノード</h3><ul id="dash-nodes" aria-label="接続中のノード"><li class="dash-empty">読み込み中…</li></ul>
-      </div>
-    </div>
-  </div>
-</dialog>
 
 <!-- Settings Modal -->
 <div id="subagents-modal" role="dialog" aria-modal="true" aria-labelledby="subagents-title" hidden>
@@ -317,6 +319,7 @@ if (new URLSearchParams(window.location.search).get('pane') === '1') {
     "usage-limits": "/static/js/usage-limits.js?v={{VERSION}}",
     "subagents": "/static/js/subagents.js?v={{VERSION}}",
     "dashboard": "/static/js/dashboard.js?v={{VERSION}}",
+    "usage-report": "/static/js/usage-report.js?v={{VERSION}}",
     "profile-picker": "/static/js/profile-picker.js?v={{VERSION}}",
     "model-picker": "/static/js/model-picker.js?v={{VERSION}}",
     "settings": "/static/js/settings.js?v={{VERSION}}",
