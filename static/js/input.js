@@ -8,6 +8,7 @@ import { getCurrentSessionModelSelection } from 'session-model-picker';
 import { renderMessage } from 'messages';
 import { showConnectionError } from 'utils';
 import { sendSteer } from 'steer';
+import { childRunning, stopChild } from 'child-chat';
 
 export function handleKeydown(e) {
   // Enter that confirms an IME conversion is not a send (Safari reports it only as key code 229).
@@ -96,12 +97,15 @@ export function removeAttachment(idx) {
   updateSendButton();
 }
 
+// A turn is running in this chat: its own, or a subagent run its parent started.
+const isRunning = id => state.streamingSessions.has(id) || childRunning(id);
+
 export function updateSendButton(context) {
   const input = context === 'landing' ? document.getElementById('landing-input') : $('chat-input');
   const btn = context === 'landing' ? document.getElementById('landing-send-btn') : $('send-btn');
   if (!btn || !input) return;
   const hasText = !!input.value.trim();
-  const isActiveSessionStreaming = state.streamingSessions.has(state.activeSessionId);
+  const isActiveSessionStreaming = isRunning(state.activeSessionId);
   btn.setAttribute('aria-label', isActiveSessionStreaming ? '生成を停止' : '送信');
   btn.title = isActiveSessionStreaming ? '生成を停止' : '送信';
   btn.disabled = !hasText && state.attachments.length === 0 && !isActiveSessionStreaming;
@@ -148,7 +152,7 @@ async function sendRunning(sessionId, text) {
 // Send text that is not the composer's draft; resolves true once it was handed over.
 export async function sendText(text) {
   const sessionId = state.activeSessionId;
-  if (state.streamingSessions.has(sessionId)) return sendRunning(sessionId, text);
+  if (isRunning(sessionId)) return sendRunning(sessionId, text);
   await sendMessage({ sessionId, prompt: text });
   return state.streamingSessions.has(sessionId);
 }
@@ -174,8 +178,9 @@ export function abortStreaming() {
 }
 
 export function onSendButtonClick() {
-  const isActiveSessionStreaming = state.streamingSessions.has(state.activeSessionId);
-  if (isActiveSessionStreaming) {
+  if (childRunning(state.activeSessionId)) {
+    stopChild(state.activeSessionId);
+  } else if (state.streamingSessions.has(state.activeSessionId)) {
     abortStreaming();
   } else {
     sendMessage();
@@ -361,7 +366,7 @@ export async function sendMessage(continuation = null) {
   if (_sendLocks.get('_new') || _sendLocks.get(sessionId)) return;
   _sendLocks.set(sessionId, true);
   try {
-    if (!continuation && state.streamingSessions.has(state.activeSessionId)) await steerFromInput();
+    if (!continuation && isRunning(state.activeSessionId)) await steerFromInput();
     else await _sendMessageImpl(continuation);
   } finally {
     _sendLocks.delete(sessionId);

@@ -25,6 +25,9 @@ const KEPT_IMAGE_RE = /^\[Image attached at: .*\/webui-images\/([0-9a-f]{32}\.(?
 // A message sent while the answer was running is stored in the frame the model read it in.
 const STEER_RE = /^\s*\[OUT-OF-BAND USER MESSAGE[^\n]*\n([\s\S]*?)\n\[\/OUT-OF-BAND USER MESSAGE\]\s*$/;
 
+// Instructions Hermes adds for a subagent that works in its own checkout.
+const WORKTREE_NOTE_RE = /\n\n\[WORKTREE ISOLATION\][\s\S]*$/;
+
 function splitStoredImages(text) {
   const images = [];
   let placeholders = 0;
@@ -109,7 +112,7 @@ export async function loadLineageMessages(sessionId, opts = {}) {
   // flag, so fall back to the client-side parent walk below.
   try {
     const data = await _fetchMessagesForSession(sessionId, limit, 0, true);
-    if (data.lineage && data.lineage.length > 1) {
+    if (data.lineage) {
       return { items: data.items || [], total: data.total || 0, lineage: data.lineage };
     }
   } catch (e) {
@@ -181,12 +184,23 @@ function renderTranscript(msgs) {
   return output.join('');
 }
 
+// Work rows by the user message they follow, so a refresh keeps the ones the reader opened.
+function openGroups(chatEl) {
+  let after = '';
+  return [...chatEl.children].flatMap(wrap => {
+    if (wrap.classList.contains('user')) after = wrap.dataset.msgId || '';
+    const group = wrap.querySelector('.history-activity');
+    return group ? [[after, group]] : [];
+  });
+}
+
 export function renderMessages(msgs, opts = {}) {
   const { clear = true, append = false, streamingState = null, preserveScroll = false } = opts;
   const chatEl = $("chat-messages");
   if (!chatEl) return;
   const scrollTop = chatEl.scrollTop;
   const follow = !preserveScroll || chatEl.scrollHeight - scrollTop - chatEl.clientHeight < 100;
+  const opened = preserveScroll ? openGroups(chatEl).filter(([, group]) => group.open).map(([key]) => key) : [];
 
   if (clear && !append) {
     chatEl.innerHTML = "";
@@ -207,6 +221,7 @@ export function renderMessages(msgs, opts = {}) {
     chatEl.innerHTML = html;
   }
 
+  for (const [key, group] of openGroups(chatEl)) if (opened.includes(key)) group.open = true;
   applyHighlight(chatEl);
   if (follow) scrollToBottom();
   else chatEl.scrollTop = scrollTop;
@@ -345,7 +360,7 @@ export function scrollToBottom() {
 export function renderMessage(m) {
   const role = m.role || "assistant";
   let content = extractContentText(m.content);
-  if (role === "user") content = content.replace(STEER_RE, "$1");
+  if (role === "user") content = content.replace(STEER_RE, "$1").replace(WORKTREE_NOTE_RE, "");
   const stored = role === "user" ? splitStoredImages(content) : null;
   if (stored) content = stored.text;
   const glyph = role === "user" ? "❯" : role === "tool" ? "┊" : "┊";

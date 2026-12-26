@@ -10,6 +10,7 @@ import { appendSteerNote } from 'stream-ui';
 const waiting = new Map(); // sessionId -> Map(steer id -> text)
 
 const listOf = sessionId => waiting.get(sessionId) || new Map();
+export const waitingFor = listOf;
 
 function render() {
   const el = $('steer-queue');
@@ -70,6 +71,8 @@ export async function sendSteer(sessionId, text) {
   });
   if (response.status === 404 || response.status === 409) return false;
   if (!response.ok) throw new Error('HTTP ' + response.status);
+  // A child run by its parent has no stream here to report the message.
+  if ((await response.json()).child) onEvent({ sessionId, event: 'steer.accepted', data: { steer_id: 'child-' + Date.now(), text } });
   return true;
 }
 

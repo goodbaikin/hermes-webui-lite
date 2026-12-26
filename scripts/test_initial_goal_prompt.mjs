@@ -39,6 +39,7 @@ async function setup(text, options = {}) {
   synthetic('api', { api }); synthetic('statusbar', { updateContext() {} });
   synthetic('profile-picker', { getCurrentProfile: () => 'chosen-profile' });
   synthetic('session-model-picker', { getCurrentSessionModelSelection: () => selection });
+  synthetic('child-chat', { childRunning: () => false, stopChild() {} });
   synthetic('settings', { settings: { expandReasoning: false, expandEdits: false } });
   async function load(name) {
     if (!modules.has(name)) modules.set(name, new vm.SourceTextModule(name === 'input' ? source : await readFile(new URL('../static/js/' + name + '.js', import.meta.url), 'utf8'), { context }));

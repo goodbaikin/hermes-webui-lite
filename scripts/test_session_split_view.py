@@ -108,7 +108,7 @@ def test_new_chat_targets_active_pane():
 def test_split_view_is_restored_after_reload():
     assert "const LS_KEY_SPLIT_VIEW = 'hermes_split_view'" in SIDEBAR
     assert "localStorage.setItem(LS_KEY_SPLIT_VIEW, storedValue)" in SIDEBAR
-    assert "export function restoreSessionSplit()" in SIDEBAR
+    assert "export async function restoreSessionSplit()" in SIDEBAR
     assert "restoreSessionSplit();" in APP
     assert "localStorage.removeItem(LS_KEY_SPLIT_VIEW)" in SIDEBAR
 

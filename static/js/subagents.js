@@ -1,23 +1,26 @@
 import { state } from 'store';
+import { openChild } from 'child-chat';
 
 const labels = { pending: '待機', starting: '起動中', running: '動作中', completed: '完了',
-  succeeded: '完了', failed: '失敗', error: '失敗', timeout: '時間切れ', cancelled: '中止', interrupted: '中断', unknown: '不明' };
+  succeeded: '完了', ended: '終了', failed: '失敗', error: '失敗', timeout: '時間切れ', cancelled: '中止', interrupted: '中断', unknown: '不明' };
 const active = row => ['pending', 'starting', 'running'].includes(row.status);
+const HINT = '選ぶと会話を開きます。動作中でも、終わった後でも話しかけられます';
 const text = (value, max = 500) => typeof value === 'string' ? value.slice(0, max) : '';
 const number = value => Number.isFinite(value) ? Math.max(0, value) : 0;
 
-// Only retain monitor metadata; never render previews, tool args or results.
+// Only retain metadata; previews, tool args and results are read in the child's own chat.
 function metadata(data, previous = {}, fallback = 'running') {
   const status = text(data.status || previous.status || fallback, 30).toLowerCase();
   return {
     subagent_id: text(data.subagent_id, 200),
     parent_id: text(data.parent_id ?? previous.parent_id, 200),
-    session_id: text(data.child_session_id ?? data.session_id ?? previous.session_id, 200),
+    session_id: text(data.child_session_id ?? previous.session_id, 200),
     goal: text(data.goal ?? previous.goal),
     status: Object.hasOwn(labels, status) ? status : 'unknown',
     last_tool: text(data.last_tool ?? previous.last_tool, 100),
     tool_count: number(data.tool_count ?? previous.tool_count),
     elapsed_seconds: number(data.elapsed_seconds ?? previous.elapsed_seconds),
+    started_at: number(data.started_at ?? previous.started_at),
   };
 }
 
@@ -25,30 +28,32 @@ export function initSubagents() {
   const trigger = document.getElementById('subagents-trigger');
   const modal = document.getElementById('subagents-modal');
   const list = document.getElementById('subagents-list');
-  const detail = document.getElementById('subagents-detail');
   const note = document.getElementById('subagents-note');
   const close = document.getElementById('subagents-close');
-  let sessionId = null, rows = new Map(), selected = null, opened = false;
+  let sessionId = null, rows = new Map(), opened = false;
   let timer = null, request = null, generation = 0, revision = 0;
 
   function summary(row) {
-    return `${labels[row.status]} · ${Math.floor(row.tool_count)}ツール · ${Math.floor(row.elapsed_seconds)}秒`;
+    const tool = active(row) && row.last_tool ? ' · ' + row.last_tool : '';
+    return `${labels[row.status]} · ${Math.floor(row.tool_count)}ツール · ${Math.floor(row.elapsed_seconds)}秒${tool}`;
   }
 
   function render() {
     trigger.disabled = !sessionId;
     trigger.dataset.empty = String(rows.size === 0);
-    trigger.textContent = `子エージェント ${[...rows.values()].filter(active).length}`;
+    const running = [...rows.values()].filter(active).length;
+    trigger.textContent = running ? `子エージェント ${running}・動作中` : `子エージェント ${rows.size}`;
     if (!opened) return;
     const focused = document.activeElement?.dataset.subagentId;
     list.replaceChildren();
-    if (!rows.has(selected)) selected = rows.keys().next().value || null;
-    for (const row of rows.values()) {
+    const ordered = [...rows.values()].sort((a, b) => active(b) - active(a) || b.started_at - a.started_at);
+    for (const row of ordered) {
       const card = document.createElement('button');
       card.type = 'button';
       card.className = 'subagent-card';
       card.dataset.subagentId = row.subagent_id;
-      card.setAttribute('aria-pressed', String(selected === row.subagent_id));
+      card.disabled = !row.session_id;
+      card.title = '会話を開く';
       const goal = document.createElement('strong');
       goal.textContent = row.goal || row.subagent_id;
       const status = document.createElement('small');
@@ -56,15 +61,6 @@ export function initSubagents() {
       card.append(goal, status);
       list.append(card);
       if (focused === row.subagent_id) card.focus();
-    }
-    const row = rows.get(selected);
-    detail.replaceChildren();
-    if (row) {
-      const goal = document.createElement('h3');
-      goal.textContent = row.goal || '子エージェント';
-      const info = document.createElement('p');
-      info.textContent = `${summary(row)}\n最新ツール: ${row.last_tool || '—'}\nID: ${row.subagent_id}\n親ID: ${row.parent_id || '—'}\n子セッション: ${row.session_id || '—'}`;
-      detail.append(goal, info);
     }
   }
 
@@ -96,7 +92,7 @@ export function initSubagents() {
           .map(row => { const item = metadata(row); return [item.subagent_id, item]; }));
         render();
       }
-      note.textContent = rows.size ? '監視専用 · 引数と結果は表示しません' : '子エージェントはありません';
+      note.textContent = rows.size ? HINT : '子エージェントはありません';
     } catch (error) {
       if (token === generation && error.name !== 'AbortError') note.textContent = '更新できません。再接続後に再取得します';
     } finally {
@@ -125,7 +121,6 @@ export function initSubagents() {
     cancelRefresh();
     sessionId = id;
     rows.clear();
-    selected = null;
     revision++;
     note.textContent = '取得中…';
     if (!id) setOpen(false);
@@ -138,7 +133,8 @@ export function initSubagents() {
   document.getElementById('subagents-backdrop').addEventListener('click', () => setOpen(false));
   list.addEventListener('click', event => {
     const card = event.target.closest('[data-subagent-id]');
-    if (card) { selected = card.dataset.subagentId; render(); }
+    const id = card && rows.get(card.dataset.subagentId)?.session_id;
+    if (id) { setOpen(false); openChild(id); }
   });
   document.addEventListener('keydown', event => {
     if (!opened) return;
@@ -169,7 +165,7 @@ export function initSubagents() {
     rows.set(id, metadata(data, kind === 'subagent.completed' ? { ...previous, status: fallback } : previous, fallback));
     revision++;
     render();
-    note.textContent = '監視専用 · 引数と結果は表示しません';
+    note.textContent = HINT;
   });
   state.subscribe((oldState, newState) => {
     if (oldState.activeSessionId !== newState.activeSessionId) switchSession(newState.activeSessionId);

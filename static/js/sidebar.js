@@ -311,7 +311,7 @@ export function initSplitPaneSelection() {
   });
 }
 
-export function restoreSessionSplit() {
+export async function restoreSessionSplit() {
   if (window.self !== window.top || window.innerWidth <= 768) return;
   let storedValue = null;
   try { storedValue = localStorage.getItem(LS_KEY_SPLIT_VIEW); } catch (e) {}
@@ -320,7 +320,7 @@ export function restoreSessionSplit() {
     openLandingInSplit(true);
     return;
   }
-  const exists = state.sessions.some(s => (s.id || s.session_id) === storedValue);
+  const exists = state.sessions.some(s => (s.id || s.session_id) === storedValue) || await adoptSession(storedValue);
   if (exists) {
     openSessionInSplit(storedValue, true);
   } else {
@@ -399,6 +399,24 @@ function _adoptContentMatch(sid) {
   _adopted.add(sid);
   if (!state.sessions.some(s => s.id === sid)) {
     state.dispatch({ type: 'SET_SESSIONS', payload: [...state.sessions, extra] });
+  }
+}
+
+// Open a chat the list leaves out: a subagent's, or one older than the list. Returns the session, or null.
+export async function adoptSession(id) {
+  try {
+    const response = await fetch('/api/sessions/' + encodeURIComponent(id), { cache: 'no-store' });
+    const session = response.ok ? (await response.json()).session : null;
+    if (!session) return null;
+    if (session.subagent && (!session.title || session.title.startsWith('Subagent: '))) {
+      session.title = session.subagent.goal.split('\n')[0].slice(0, 80) || '子エージェント';
+    }
+    _adopted.add(id);
+    state.dispatch({ type: 'SET_SESSIONS', payload: state.sessions.some(s => s.id === id)
+      ? state.sessions.map(s => s.id === id ? { ...s, ...session } : s) : [...state.sessions, session] });
+    return session;
+  } catch (e) {
+    return null;
   }
 }
 
@@ -549,7 +567,7 @@ function _openMenu(btn) {
 export async function renderSessions(filterText = $('sidebar-search')?.value || '') {
   const el = $('session-list');
   if (!el) return;
-  let sessionsToRender = state.sessions || [];
+  let sessionsToRender = (state.sessions || []).filter(s => s.source !== 'subagent'); // reached from the parent chat
 
   // Text filter: title here, message content once the API search returns.
   const query = (filterText || '').trim();
@@ -712,6 +730,7 @@ export async function selectSession(id) {
     closeSidebar();
     return;
   }
+  if (!state.sessions.some(s => s.id === id)) await adoptSession(id);
   // If the current session is streaming, disconnect its WebSocket without
   // sending interrupt so the server-side SSE continues. We will resume via
   // differential sync when the user switches back.

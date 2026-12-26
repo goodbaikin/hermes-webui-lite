@@ -90,6 +90,7 @@ if (new URLSearchParams(window.location.search).get('pane') === '1') {
         </button>
         <div id="project-menu" class="header-popover" role="menu" aria-label="プロジェクト" hidden></div>
       </div>
+      <button id="parent-crumb" type="button" title="親のチャットに戻る" hidden><span></span></button>
       <span id="chat-title" role="button" tabindex="0" title="名前を変更">Hermes</span>
     </div>
     <div id="chat-header-right">
@@ -272,7 +273,6 @@ if (new URLSearchParams(window.location.search).get('pane') === '1') {
     <div id="subagents-content">
       <p id="subagents-note" role="status">子エージェントはありません</p>
       <div id="subagents-list" aria-label="子エージェント一覧"></div>
-      <section id="subagents-detail" aria-label="選択した子エージェントの活動"></section>
     </div>
   </section>
 </div>
@@ -343,7 +343,8 @@ if (new URLSearchParams(window.location.search).get('pane') === '1') {
     "organizer": "/static/js/organizer.js?v={{VERSION}}",
     "find-panel": "/static/js/find-panel.js?v={{VERSION}}",
     "steer": "/static/js/steer.js?v={{VERSION}}",
-    "review": "/static/js/review.js?v={{VERSION}}"
+    "review": "/static/js/review.js?v={{VERSION}}",
+    "child-chat": "/static/js/child-chat.js?v={{VERSION}}"
   }
 }
 </script>

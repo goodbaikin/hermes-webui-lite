@@ -2,7 +2,7 @@ import { $, escapeHtml, formatMarkdown, debounce, applyHighlight, hideConnection
 import { api } from 'api';
 import { state } from 'store';
 import { streamClient } from 'stream';
-import { toggleSidebar, closeSidebar, closeSessionSplit, initSplitPaneSelection, openLandingInSplit, persistSplitSession, restoreSessionSplit, renderSessions, selectSession, deleteSession, createSession, filterSessions, getSidebarState, loadSessions, toggleProfileFilterDropdown, closeProfileFilterDropdown, initProfileFilter, initSidebarResize, initSessionStatus, setSessionTitle } from 'sidebar';
+import { toggleSidebar, closeSidebar, closeSessionSplit, initSplitPaneSelection, openLandingInSplit, persistSplitSession, restoreSessionSplit, renderSessions, selectSession, deleteSession, createSession, filterSessions, getSidebarState, loadSessions, toggleProfileFilterDropdown, closeProfileFilterDropdown, initProfileFilter, initSidebarResize, initSessionStatus, setSessionTitle, adoptSession } from 'sidebar';
 import { hideLandingView, showLandingView } from 'views';
 import { loadMessages, clearMessages } from 'messages';
 import { handleKeydown, handleFiles, renderAttachments, removeAttachment, updateSendButton, abortStreaming, onSendButtonClick, resetInputHeight, setLandingLoading, onLandingSend, sendMessage, handlePaste, pollSessionUsage } from 'input';
@@ -26,6 +26,7 @@ import { initOrganizer, togglePin, chatKey, sessionKey, projectOf, setChatProjec
 import { initFindPanel } from 'find-panel';
 import { initSteer } from 'steer';
 import { initReview } from 'review';
+import { initChildChat } from 'child-chat';
 
 // ============================================================================
 // SERVER-CLIENT SYNC — WebSocket invalidation plus periodic fallback snapshots.
@@ -157,7 +158,7 @@ state.subscribe((oldState, newState, action) => {
     if (typeof initTerminal === 'function') initTerminal(newState.activeSessionId);
   }
 
-  if (streamingChanged || attachmentsChanged || activeSessionChanged) {
+  if (streamingChanged || attachmentsChanged || activeSessionChanged || oldState.sessions !== newState.sessions) {
     updateSendButton('chat');
     updateSendButton('landing');
   }
@@ -406,6 +407,7 @@ document.addEventListener('DOMContentLoaded', async function() {
     initFindPanel();
     initSteer();
     initReview();
+    initChildChat();
     // Initialize connection manager
     if (typeof connection !== 'undefined' && connection.init) {
       connection.init();
@@ -435,7 +437,7 @@ document.addEventListener('DOMContentLoaded', async function() {
       ? null
       : location.hash.substring(1) || localStorage.getItem('activeSessionId');
     if (lastSessionId) {
-      const found = state.sessions.find(s => s.id === lastSessionId);
+      const found = state.sessions.find(s => s.id === lastSessionId) || await adoptSession(lastSessionId);
       if (found) {
         state.dispatch({ type: 'SET_ACTIVE_SESSION', payload: lastSessionId });
         renderSessions();
