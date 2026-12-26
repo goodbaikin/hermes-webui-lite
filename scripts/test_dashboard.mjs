@@ -24,7 +24,7 @@ const replies = {
 };
 const calls = [], timers = new Set(), asked = [], opened = [];
 let agree = false, down = false;
-const context = vm.createContext({ document, console, AbortSignal,
+const context = vm.createContext({ document, console, AbortSignal, setTimeout: fn => setImmediate(fn),
   confirm: text => { asked.push(text); return agree; },
   setInterval: fn => { timers.add(fn); return fn; }, clearInterval: fn => timers.delete(fn),
   fetch: async (path, { method }) => {

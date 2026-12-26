@@ -175,6 +175,8 @@ async function act({ action, id, name, profile }) {
   note.textContent = '';
   try {
     await request(path, 'POST');
+    // The server drops a stopped chat from the running set once its last event arrives.
+    if (action === 'stop') await new Promise(resolve => setTimeout(resolve, 1000));
     if (action === 'run') note.textContent = `「${name}」の実行を予約しました。1分以内に始まります。`;
   } catch (error) {
     note.textContent = `「${name}」を操作できませんでした: ${error.message}`;
