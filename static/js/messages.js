@@ -28,9 +28,10 @@ const STEER_RE = /^\s*\[OUT-OF-BAND USER MESSAGE[^\n]*\n([\s\S]*?)\n\[\/OUT-OF-B
 // Instructions Hermes adds for a subagent that works in its own checkout.
 const WORKTREE_NOTE_RE = /\n\n\[WORKTREE ISOLATION\][\s\S]*$/;
 
-// Results of a background process start a turn by themselves. The row says so in one line; the text the model
+// Results of a background process, or a restart that cut an answer off, start a turn by themselves. The row says so in one line; the text the model
 // read opens on demand.
 function noticeTitle(text) {
+  if (text === 'Interrupted Turn Resumed') return '再起動で途切れた回答を続けています';
   const [, outcome, exit, command] = /^Background Process (Finished|Failed|Terminated|Lost)(?: \(exit (.+?)\))?(?:: ([\s\S]*))?$/.exec(text) || [];
   const label = { Finished: '裏の処理が終わりました', Failed: '裏の処理が失敗しました' + (exit ? '（終了コード ' + exit + '）' : ''),
     Terminated: '裏の処理が止められました', Lost: '裏の処理を見失いました' }[outcome] || '裏の処理から知らせがありました';
